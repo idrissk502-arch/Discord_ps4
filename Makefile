@@ -64,4 +64,3 @@ $(PKG_DIR)/discord_ps4.pkg: $(TARGET)
 	@printf '<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n<psproject fmt="gp4" version="1000">\n  <volume>\n    <volume_type>pkg_ps4_app</volume_type>\n    <volume_id>PS4VOLUME</volume_id>\n    <package content_id="$(CONTENT_ID)" passcode="00000000000000000000000000000000"/>\n  </volume>\n  <files img_no="0">\n    <file targ_path="eboot.bin" orig_path="$(CURDIR)/$(TARGET)"/>\n    <file targ_path="sce_sys/param.sfo" orig_path="$(CURDIR)/sce_sys/param.sfo"/>\n    <file targ_path="sce_sys/icon0.png" orig_path="$(CURDIR)/sce_sys/icon0.png"/>\n  </files>\n</psproject>\n' > $(BUILD_DIR)/project.gp4
 	@DOTNET_GCHeapHardLimit=0x10000000 $(PKG_TOOL) pkg_build $(BUILD_DIR)/project.gp4 $@ || true
 	@test -s $@ || cp $(TARGET) $@
-	@ls -lh $@
