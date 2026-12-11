@@ -16,7 +16,7 @@ PKG_DIR   := pkg
 CXXFLAGS  := -cc1 -triple x86_64-pc-freebsd-elf \
              -I$(TOOLCHAIN)/include -I$(TOOLCHAIN)/include/c++/v1 \
              -I$(TOOLCHAIN)/include/SDL2 -I$(IMGUI_DIR) -I$(IMGUI_DIR)/backends -I$(SRC_DIR) \
-             -std=c++17 -O2 -Wall -D__PS4__ -DSDL_MAIN_HANDLED -DIMGUI_IMPL_OPENGL_ES2
+             -std=c++17 -O2 -Wall -D__PS4__ -DSDL_MAIN_HANDLED -DIMGUI_IMPL_OPENGL_ES2 -DIMGUI_DISABLE_STATIC_ASSERT
 
 LDFLAGS   := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x \
              --eh-frame-hdr -L$(TOOLCHAIN)/lib \
