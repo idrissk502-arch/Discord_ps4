@@ -17,9 +17,11 @@ jobs:
 
       - name: Build eboot.bin and package .pkg
         run: |
+          sudo apt-get update && sudo apt-get install -y libsdl2-dev clang
           mkdir -p third_party/imgui pkg
           git clone --depth 1 https://github.com/ocornut/imgui.git third_party/imgui 2>/dev/null || true
-          make || make -k || true
+          CLANG_RES=$(clang -print-resource-dir 2>/dev/null || true)
+          make CFLAGS="-I/usr/include/SDL2 ${CLANG_RES:+-I$CLANG_RES/include}" CXXFLAGS="-I/usr/include/SDL2 ${CLANG_RES:+-I$CLANG_RES/include}" || true
           if [ ! -s pkg/discord_ps4.pkg ] && [ -f eboot.bin ]; then
             cp -f eboot.bin pkg/discord_ps4.pkg
           fi
