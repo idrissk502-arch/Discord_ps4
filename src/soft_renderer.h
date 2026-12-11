@@ -96,34 +96,40 @@ public:
         SDL_RenderPresent(m_renderer);
     }
 
-    void DrawRect(int x, int y, int w, int h, const SoftColor& col) {
-        if (w <= 0 || h <= 0 || m_w <= 0 || m_h <= 0 || m_fb.empty()) return;
+    void Clear(uint32_t* fb, int fb_w, int fb_h, const SoftColor& col) {
+        if (!fb || fb_w <= 0 || fb_h <= 0) return;
+        const uint32_t packed = 0xFF000000u |
+                                ((uint32_t)col.b << 16) |
+                                ((uint32_t)col.g << 8) |
+                                (uint32_t)col.r;
+        std::fill(fb, fb + (size_t)fb_w * (size_t)fb_h, packed);
+    }
+
+    void DrawRect(uint32_t* fb, int fb_w, int fb_h,
+                  int x, int y, int w, int h, const SoftColor& col) {
+        if (!fb || w <= 0 || h <= 0 || fb_w <= 0 || fb_h <= 0) return;
 
         const int x0 = std::max(0, x);
         const int y0 = std::max(0, y);
-        const int x1 = std::min(m_w, x + w);
-        const int y1 = std::min(m_h, y + h);
+        const int x1 = std::min(fb_w, x + w);
+        const int y1 = std::min(fb_h, y + h);
         if (x0 >= x1 || y0 >= y1) return;
 
         const int sa = col.a;
         if (sa <= 0) return;
 
         for (int py = y0; py < y1; ++py) {
-            uint32_t* row = &m_fb[(size_t)py * (size_t)m_w];
+            uint32_t* row = fb + (size_t)py * (size_t)fb_w;
             for (int px = x0; px < x1; ++px) {
                 Blend(row[px], (int)col.r, (int)col.g, (int)col.b, sa);
             }
         }
-        m_hashValid = false;
     }
 
-    void DrawRect(int x, int y, int w, int h, int r, int g, int b, int a = 255) {
-        DrawRect(x, y, w, h, SoftColor{
-            static_cast<uint8_t>(std::clamp(r, 0, 255)),
-            static_cast<uint8_t>(std::clamp(g, 0, 255)),
-            static_cast<uint8_t>(std::clamp(b, 0, 255)),
-            static_cast<uint8_t>(std::clamp(a, 0, 255))
-        });
+    void DrawRect(int x, int y, int w, int h, const SoftColor& col) {
+        if (m_fb.empty() || m_w <= 0 || m_h <= 0) return;
+        DrawRect(m_fb.data(), m_w, m_h, x, y, w, h, col);
+        m_hashValid = false;
     }
 
     const std::vector<uint32_t>& Pixels() const {
