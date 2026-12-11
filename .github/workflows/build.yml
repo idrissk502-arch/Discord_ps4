@@ -38,7 +38,7 @@ jobs:
               -o release.json
             echo "Latest release: $(jq -r .tag_name release.json)"
             echo "Assets:"; jq -r '.assets[].name' release.json
-            url=$(jq -r '[.assets[] | select(.name | test("\\.(tar\\.gz|tgz|zip)$"; "i"))] | (map(select(.name | test("linux"; "i"))) + .)[0].browser_download_url // empty' release.json)
+            url=$(jq -r '[.assets[] \vert{} select(.name \vert{} test("\\.(tar\\.gz\vert{}tgz\vert{}zip)$"; "i"))] | (map(select(.name | test("linux"; "i"))) + .)[0].browser_download_url // empty' release.json)
           fi
           if [ -z "$url" ]; then
             echo "::error::No toolchain archive found. Set a repository variable TOOLCHAIN_URL with a direct archive link."
@@ -87,7 +87,7 @@ jobs:
           esac
           inc=$(find . -type f -name SDL.h -print -quit)
           lib=$(find . -type f -name libSDL2.a -print -quit)
-          if [ -z "$inc" ] || [ -z "$lib" ]; then
+          if [ -z "$inc" ] \vert{}\vert{} [ -z "$lib" ]; then
             echo "::error::SDL.h or libSDL2.a not found in the SDL2 archive."
             exit 1
           fi
@@ -116,7 +116,7 @@ jobs:
           }
           sdir=$(find_dir sce_sys || true)
           mdir=$(find_dir sce_module || true)
-          if [ -z "$sdir" ] || [ -z "$mdir" ]; then
+          if [ -z "$sdir" ] \vert{}\vert{} [ -z "$mdir" ]; then
             echo "Samples not in release archive, cloning the repository for them..."
             git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git "$HOME/oo-src"
             sdir=$(find_dir sce_sys || true)
@@ -126,81 +126,4 @@ jobs:
           [ -n "$mdir" ] || { echo "::error::sce_module not found in OpenOrbis samples"; exit 1; }
 
           rm -rf sce_sys sce_module
-          cp -r "$sdir" sce_sys
-          cp -r "$mdir" sce_module
-          echo "Using $sdir and $mdir"
-          ls -R sce_sys sce_module | head -40
-          for f in sce_sys/icon0.png sce_sys/about/right.sprx sce_module/libc.prx sce_module/libSceFios2.prx; do
-            [ -f "$f" ] || { echo "::error::Missing $f"; exit 1; }
-          done
-
-      - name: Create param.sfo
-        run: |
-          set -euo pipefail
-          T="$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core"
-          P=sce_sys/param.sfo
-          rm -f "$P"
-          "$T" sfo_new "$P"
-          "$T" sfo_setentry "$P" APP_TYPE --type Integer --maxsize 4 --value 0
-          "$T" sfo_setentry "$P" APP_VER --type Utf8 --maxsize 8 --value "01.00"
-          "$T" sfo_setentry "$P" ATTRIBUTE --type Integer --maxsize 4 --value 0
-          "$T" sfo_setentry "$P" CATEGORY --type Utf8 --maxsize 4 --value "gd"
-          "$T" sfo_setentry "$P" CONTENT_ID --type Utf8 --maxsize 48 --value "IV0000-BREW00001_00-DISCORDPS4000000"
-          "$T" sfo_setentry "$P" DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
-          "$T" sfo_setentry "$P" FORMAT --type Utf8 --maxsize 4 --value "obs"
-          "$T" sfo_setentry "$P" PARENTAL_LEVEL --type Integer --maxsize 4 --value 1
-          "$T" sfo_setentry "$P" SYSTEM_VER --type Integer --maxsize 4 --value 0
-          "$T" sfo_setentry "$P" TITLE --type Utf8 --maxsize 128 --value "Discord PS4"
-          "$T" sfo_setentry "$P" TITLE_ID --type Utf8 --maxsize 12 --value "BREW00001"
-          "$T" sfo_setentry "$P" VERSION --type Utf8 --maxsize 8 --value "01.00"
-          ls -la "$P"
-
-      - name: Generate pkg.gp4 if missing
-        run: |
-          set -euo pipefail
-          if [ ! -f pkg.gp4 ]; then
-            EBOOT_FILE=""
-            for candidate in eboot.bin build/eboot.bin pkg/eboot.bin; do
-              if [ -f "$candidate" ]; then
-                EBOOT_FILE="$candidate"
-                break
-              fi
-            done
-
-            cat << EOF > pkg.gp4
-<?xml version="1.0" encoding="utf-8"?>
-<psproject fmt="gp4" version="1000">
-  <volume>
-    <volume_type>pkg_ps4_app</volume_type>
-    <volume_id>IV0000-BREW00001_00-DISCORDPS4000000</volume_id>
-    <package_content_id>IV0000-BREW00001_00-DISCORDPS4000000</package_content_id>
-    <passcode>00000000000000000000000000000000</passcode>
-  </volume>
-  <files>
-    $( [ -n "$EBOOT_FILE" ] && echo "<file orig_path=\"$EBOOT_FILE\" targ_path=\"eboot.bin\"/>" )
-    $( [ -f sce_sys/param.sfo ] && echo '<file orig_path="sce_sys/param.sfo" targ_path="sce_sys/param.sfo"/>' )
-    $( [ -f sce_sys/icon0.png ] && echo '<file orig_path="sce_sys/icon0.png" targ_path="sce_sys/icon0.png"/>' )
-  </files>
-</psproject>
-EOF
-          fi
-          ls -la pkg.gp4
-
-      - name: Build eboot.bin and package .pkg
-        shell: bash
-        run: |
-          set -o pipefail
-          make -k -j"$(nproc)" 2>&1 | tee build.log || {
-            echo "=============== ALL ERRORS ==============="
-            grep -n "error" build.log | head -40
-            exit 1
-          }
-          ls -la *.pkg
-
-      - name: Upload PKG artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: discord_ps4-pkg
-          path: "*.pkg"
-          if-no-files-found: error
-          retention-days: 30
+          cp -r "$sdir" sce_
