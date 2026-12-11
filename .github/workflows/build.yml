@@ -252,6 +252,9 @@ jobs:
               (r'\bstd::printf\b', 'printf'),
               (r'\bstd::vsnprintf\b', 'vsnprintf'),
               (r'\bstd::snprintf\b', 'snprintf'),
+              (r'\bstd::memset\b', 'memset'),
+              (r'\bstd::memcpy\b', 'memcpy'),
+              (r'\bstd::memmove\b', 'memmove'),
           ]
 
           for path in glob.glob('src/**/*', recursive=True):
