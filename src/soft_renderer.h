@@ -5,11 +5,18 @@
 #include <SDL.h>
 #include "imgui.h"
 
-#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstddef>
 #include <vector>
+
+namespace {
+template <typename T>
+inline T sr_min(T a, T b) { return a < b ? a : b; }
+
+template <typename T>
+inline T sr_max(T a, T b) { return a > b ? a : b; }
+}
 
 struct SoftColor {
     uint8_t r = 255;
@@ -98,7 +105,9 @@ public:
         m_hash = h;
         m_hashValid = true;
 
-        std::fill(m_fb.begin(), m_fb.end(), 0xFF000000u);
+        for (size_t i = 0; i < m_fb.size(); ++i) {
+            m_fb[i] = 0xFF000000u;
+        }
 
         for (int n = 0; n < dd->CmdListsCount; ++n) {
             const ImDrawList* cl = dd->CmdLists[n];
@@ -107,10 +116,10 @@ public:
                 const ImDrawCmd& cmd = cl->CmdBuffer[i];
                 if (cmd.UserCallback) continue;
 
-                const int cx0 = std::max(0, (int)std::floor(cmd.ClipRect.x));
-                const int cy0 = std::max(0, (int)std::floor(cmd.ClipRect.y));
-                const int cx1 = std::min(m_w, (int)std::ceil(cmd.ClipRect.z));
-                const int cy1 = std::min(m_h, (int)std::ceil(cmd.ClipRect.w));
+                const int cx0 = sr_max(0, (int)std::floor(cmd.ClipRect.x));
+                const int cy0 = sr_max(0, (int)std::floor(cmd.ClipRect.y));
+                const int cx1 = sr_min(m_w, (int)std::ceil(cmd.ClipRect.z));
+                const int cy1 = sr_min(m_h, (int)std::ceil(cmd.ClipRect.w));
                 if (cx0 >= cx1 || cy0 >= cy1) continue;
 
                 const ImDrawIdx* idx = cl->IdxBuffer.Data + cmd.IdxOffset;
@@ -136,17 +145,20 @@ public:
                                 ((uint32_t)col.b << 16) |
                                 ((uint32_t)col.g << 8) |
                                 (uint32_t)col.r;
-        std::fill(fb, fb + (size_t)fb_w * (size_t)fb_h, packed);
+        const size_t total = (size_t)fb_w * (size_t)fb_h;
+        for (size_t i = 0; i < total; ++i) {
+            fb[i] = packed;
+        }
     }
 
     void DrawRect(uint32_t* fb, int fb_w, int fb_h,
                   int x, int y, int w, int h, const SoftColor& col) {
         if (!fb || w <= 0 || h <= 0 || fb_w <= 0 || fb_h <= 0) return;
 
-        const int x0 = std::max(0, x);
-        const int y0 = std::max(0, y);
-        const int x1 = std::min(fb_w, x + w);
-        const int y1 = std::min(fb_h, y + h);
+        const int x0 = sr_max(0, x);
+        const int y0 = sr_max(0, y);
+        const int x1 = sr_min(fb_w, x + w);
+        const int y1 = sr_min(fb_h, y + h);
         if (x0 >= x1 || y0 >= y1) return;
 
         const int sa = col.a;
@@ -190,15 +202,15 @@ private:
         const float ty = fy - (float)iy;
 
         auto T = [&](int xx, int yy) -> float {
-            xx = std::min(std::max(xx, 0), m_fw - 1);
-            yy = std::min(std::max(yy, 0), m_fh - 1);
+            xx = sr_min(sr_max(xx, 0), m_fw - 1);
+            yy = sr_min(sr_max(yy, 0), m_fh - 1);
             return (float)m_font[(size_t)yy * (size_t)m_fw + (size_t)xx];
         };
 
         const float top = T(ix, iy) * (1.0f - tx) + T(ix + 1, iy) * tx;
         const float bot = T(ix, iy + 1) * (1.0f - tx) + T(ix + 1, iy + 1) * tx;
         const float v = top * (1.0f - ty) + bot * ty;
-        return std::min(255, std::max(0, (int)std::lround(v)));
+        return sr_min(255, sr_max(0, (int)std::lround(v)));
     }
 
     static inline int Clamp255(float v) {
@@ -230,10 +242,10 @@ private:
         if (std::fabs(area) < 1e-6f) return;
         const float inv = 1.0f / area;
 
-        const float minY = std::min({a.pos.y, b.pos.y, c.pos.y});
-        const float maxY = std::max({a.pos.y, b.pos.y, c.pos.y});
-        const int ys = std::max(cy0, (int)std::floor(minY));
-        const int ye = std::min(cy1, (int)std::ceil(maxY));
+        const float minY = sr_min(a.pos.y, sr_min(b.pos.y, c.pos.y));
+        const float maxY = sr_max(a.pos.y, sr_max(b.pos.y, c.pos.y));
+        const int ys = sr_max(cy0, (int)std::floor(minY));
+        const int ye = sr_min(cy1, (int)std::ceil(maxY));
         if (ys >= ye) return;
 
         const bool colEq = (a.col == b.col && a.col == c.col);
@@ -290,13 +302,13 @@ private:
                 if ((P.y <= yc && yc < Q.y) || (Q.y <= yc && yc < P.y)) {
                     const float t = (yc - P.y) / (Q.y - P.y);
                     const float x = P.x + t * (Q.x - P.x);
-                    xmin = std::min(xmin, x);
-                    xmax = std::max(xmax, x);
+                    xmin = sr_min(xmin, x);
+                    xmax = sr_max(xmax, x);
                 }
             }
             if (xmin > xmax) continue;
-            const int xs = std::max(cx0, (int)std::floor(xmin));
-            const int xe = std::min(cx1, (int)std::ceil(xmax));
+            const int xs = sr_max(cx0, (int)std::floor(xmin));
+            const int xe = sr_min(cx1, (int)std::ceil(xmax));
             if (xs >= xe) continue;
 
             uint32_t* row = &m_fb[(size_t)y * (size_t)m_w];
@@ -305,7 +317,9 @@ private:
                 if (constSa >= 255) {
                     const uint32_t full = 0xFF000000u | ((uint32_t)(cb & 0xFF) << 16) |
                                           ((uint32_t)(cg & 0xFF) << 8) | (uint32_t)(cr & 0xFF);
-                    std::fill(row + xs, row + xe, full);
+                    for (int x = xs; x < xe; ++x) {
+                        row[x] = full;
+                    }
                 } else if (constSa > 0) {
                     for (int x = xs; x < xe; ++x) {
                         Blend(row[x], cr, cg, cb, constSa);
