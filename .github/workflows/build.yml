@@ -155,6 +155,37 @@ jobs:
           "$T" sfo_setentry "$P" VERSION --type Utf8 --maxsize 8 --value "01.00"
           ls -la "$P"
 
+      - name: Generate pkg.gp4 if missing
+        run: |
+          set -euo pipefail
+          if [ ! -f pkg.gp4 ]; then
+            EBOOT_FILE=""
+            for candidate in eboot.bin build/eboot.bin pkg/eboot.bin; do
+              if [ -f "$candidate" ]; then
+                EBOOT_FILE="$candidate"
+                break
+              fi
+            done
+
+            cat << EOF > pkg.gp4
+<?xml version="1.0" encoding="utf-8"?>
+<psproject fmt="gp4" version="1000">
+  <volume>
+    <volume_type>pkg_ps4_app</volume_type>
+    <volume_id>IV0000-BREW00001_00-DISCORDPS4000000</volume_id>
+    <package_content_id>IV0000-BREW00001_00-DISCORDPS4000000</package_content_id>
+    <passcode>00000000000000000000000000000000</passcode>
+  </volume>
+  <files>
+    $( [ -n "$EBOOT_FILE" ] && echo "<file orig_path=\"$EBOOT_FILE\" targ_path=\"eboot.bin\"/>" )
+    $( [ -f sce_sys/param.sfo ] && echo '<file orig_path="sce_sys/param.sfo" targ_path="sce_sys/param.sfo"/>' )
+    $( [ -f sce_sys/icon0.png ] && echo '<file orig_path="sce_sys/icon0.png" targ_path="sce_sys/icon0.png"/>' )
+  </files>
+</psproject>
+EOF
+          fi
+          ls -la pkg.gp4
+
       - name: Build eboot.bin and package .pkg
         shell: bash
         run: |
