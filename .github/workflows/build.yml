@@ -34,6 +34,7 @@ jobs:
           int snprintf(char *str, size_t size, const char *fmt, ...) { return 0; }
           int vsnprintf(char *str, size_t size, const char *fmt, va_list ap) { return 0; }
           int sscanf(const char *str, const char *fmt, ...) { return 0; }
+          int fflush(void *stream) { return 0; }
           double atof(const char *str) { return 0.0; }
           int atoi(const char *str) { return 0; }
           long atol(const char *str) { return 0L; }
@@ -87,6 +88,7 @@ jobs:
           EOF
 
           cat << 'EOF' > /tmp/ps4_cxx_stubs.cpp
+          extern "C" int __gxx_personality_v0(...) { return 0; }
           namespace std {
             void __throw_bad_alloc() {}
             void __throw_bad_array_new_length() {}
