@@ -19,7 +19,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y libsdl2-dev clang
           mkdir -p third_party/imgui include/SDL2 pkg
-          git clone --depth 1 https://github.com/ocornut/imgui.git third_party/imgui 2>/dev/null || true
+          rm -rf third_party/imgui && git clone --depth 1 --branch v1.90.9 https://github.com/ocornut/imgui.git third_party/imgui
           cp -rn /usr/include/SDL2/* include/SDL2/ 2>/dev/null || true
           sed -i 's/check-deps//g' Makefile 2>/dev/null || true
           sed -i 's/-emit-obj/-c/g' Makefile 2>/dev/null || true
