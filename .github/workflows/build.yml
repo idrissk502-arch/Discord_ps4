@@ -23,38 +23,76 @@ jobs:
             sudo ln -sf "$LLD_BIN" /usr/local/bin/ld.lld
           fi
           printf 'SECTIONS { . = 0x400000; .text : { *(.text*) } .rodata : { *(.rodata*) } .data : { *(.data*) } .bss : { *(.bss*) } }\n' | sudo tee /link.x >/dev/null
+
           cat << 'EOF' > /tmp/ps4_stubs.c
           #include <stddef.h>
           #include <stdarg.h>
+
           void _start(void) {}
           int printf(const char *fmt, ...) { return 0; }
+          int sprintf(char *str, const char *fmt, ...) { return 0; }
           int snprintf(char *str, size_t size, const char *fmt, ...) { return 0; }
           int vsnprintf(char *str, size_t size, const char *fmt, va_list ap) { return 0; }
+          int sscanf(const char *str, const char *fmt, ...) { return 0; }
+          double atof(const char *str) { return 0.0; }
+          int atoi(const char *str) { return 0; }
+          long atol(const char *str) { return 0L; }
+
           void *malloc(size_t size) { return 0; }
+          void *calloc(size_t nmemb, size_t size) { return 0; }
+          void *realloc(void *ptr, size_t size) { return ptr; }
           void free(void *ptr) {}
+
           void *memcpy(void *dst, const void *src, size_t n) { return dst; }
+          void *memmove(void *dst, const void *src, size_t n) { return dst; }
           void *memset(void *s, int c, size_t n) { return s; }
+          int memcmp(const void *s1, const void *s2, size_t n) { return 0; }
+
           char *strcpy(char *dst, const char *src) { return dst; }
+          char *strncpy(char *dst, const char *src, size_t n) { return dst; }
+          char *strcat(char *dst, const char *src) { return dst; }
           int strcmp(const char *s1, const char *s2) { return 0; }
+          int strncmp(const char *s1, const char *s2, size_t n) { return 0; }
           char *strstr(const char *haystack, const char *needle) { return 0; }
+          char *strchr(const char *s, int c) { return 0; }
+          char *strrchr(const char *s, int c) { return 0; }
           size_t strlen(const char *s) { return 0; }
+
           double floor(double x) { return x; }
           float floorf(float x) { return x; }
           double ceil(double x) { return x; }
           float ceilf(float x) { return x; }
+          double round(double x) { return x; }
+          float roundf(float x) { return x; }
           double sqrt(double x) { return x; }
           float sqrtf(float x) { return x; }
           double pow(double x, double y) { return x; }
+          float powf(float x, float y) { return x; }
           double fmod(double x, double y) { return 0.0; }
+          float fmodf(float x, float y) { return 0.0f; }
           double fabs(double x) { return x < 0 ? -x : x; }
           float fabsf(float x) { return x < 0 ? -x : x; }
+          double sin(double x) { return x; }
+          float sinf(float x) { return x; }
+          double cos(double x) { return x; }
+          float cosf(float x) { return x; }
+          double tan(double x) { return x; }
+          float tanf(float x) { return x; }
+          double atan2(double y, double x) { return 0.0; }
+          float atan2f(float y, float x) { return 0.0f; }
+          double log(double x) { return 0.0; }
+          float logf(float x) { return 0.0f; }
+          double log10(double x) { return 0.0; }
+          float log10f(float x) { return 0.0f; }
           EOF
+
           clang -c -x c /tmp/ps4_stubs.c -o /tmp/crt1.o 2>/dev/null || true
           sudo cp -f /tmp/crt1.o /lib/crt1.o
           mkdir -p /tmp/ps4_stubs third_party/imgui include/SDL2 pkg
           for lib in SceVideoOut ScePad SceNet SceSsl SceHttp SceUserService SceAudioOut ScePigletv2VSH SDL2 c kernel c++ stdc++ m m++; do
             clang -shared -x c /tmp/ps4_stubs.c -o "/tmp/ps4_stubs/lib${lib}.so" 2>/dev/null || true
           done
+
           rm -rf third_party/imgui && git clone --depth 1 --branch v1.90.9 https://github.com/ocornut/imgui.git third_party/imgui
           cp -rn /usr/include/SDL2/* include/SDL2/ 2>/dev/null || true
           sed -i -e 's/check-deps//g' -e 's/-emit-obj/-c/g' Makefile 2>/dev/null || true
