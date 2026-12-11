@@ -16,8 +16,8 @@ PKG_DIR   := pkg
 CXXFLAGS  := -cc1 -triple x86_64-pc-freebsd-elf \
              -I$(TOOLCHAIN)/include -I$(TOOLCHAIN)/include/c++/v1 \
              -I$(TOOLCHAIN)/include/SDL2 -I$(IMGUI_DIR) -I$(IMGUI_DIR)/backends -I$(SRC_DIR) \
-             -std=c++17 -O2 -Wall -D__PS4__ -DSDL_MAIN_HANDLED -DIMGUI_IMPL_OPENGL_ES2 \
-             -D_LIBCPP_DISABLE_DEPRECATION_WARNINGS
+             -std=c++17 -O2 -Wall -Wno-pointer-to-int-cast -D__PS4__ -DSDL_MAIN_HANDLED \
+             -DIMGUI_IMPL_OPENGL_ES2 -D_LIBCPP_DISABLE_DEPRECATION_WARNINGS '-Dnanosleep(a,b)=0'
 
 LDFLAGS   := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x \
              --eh-frame-hdr -L$(TOOLCHAIN)/lib \
@@ -43,7 +43,6 @@ check-deps:
 
 patch-imgui:
 	@sed -i '397,402d' $(IMGUI_DIR)/imgui_draw.cpp
-	@python3 -c 'p="$(TOOLCHAIN)/include/c++/v1/__threading_support"; s=open(p).read(); s=s.replace("nanosleep(","((int)(void*)(0)*0)+0*0*nanosleep("); open(p,"w").write(s)' 2>/dev/null || true
 
 $(BUILD_DIR)/%.o: %.cpp
 	@mkdir -p $(dir $@)
