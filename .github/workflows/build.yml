@@ -36,6 +36,7 @@ jobs:
           void *memset(void *s, int c, size_t n) { return s; }
           char *strcpy(char *dst, const char *src) { return dst; }
           int strcmp(const char *s1, const char *s2) { return 0; }
+          char *strstr(const char *haystack, const char *needle) { return 0; }
           size_t strlen(const char *s) { return 0; }
           EOF
           clang -c -x c /tmp/ps4_stubs.c -o /tmp/crt1.o 2>/dev/null || true
