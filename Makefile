@@ -41,7 +41,7 @@ check-deps:
 	@test -d "sce_sys" || (echo "ERROR: sce_sys directory missing" && exit 1)
 
 patch-imgui:
-	@sed -i 's/\bstatic_assert\b/\/\/ static_assert/g' $(IMGUI_DIR)/imgui_draw.cpp
+	@python3 -c 'p="$(IMGUI_DIR)/imgui_draw.cpp"; s=open(p).read(); open(p,"w").write(s.replace("static_assert","// static_assert"))'
 
 $(BUILD_DIR)/%.o: %.cpp
 	@mkdir -p $(dir $@)
