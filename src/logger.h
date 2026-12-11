@@ -3,67 +3,36 @@
 #include <cstdio>
 #include <cstdarg>
 
-#ifndef LOG_LEVEL_DEBUG
-#define LOG_LEVEL_DEBUG 0
-#define LOG_LEVEL_INFO  1
-#define LOG_LEVEL_WARN  2
-#define LOG_LEVEL_ERROR 3
-#endif
+namespace detail {
 
-#ifndef ACTIVE_LOG_LEVEL
-#define ACTIVE_LOG_LEVEL LOG_LEVEL_DEBUG
-#endif
-
-namespace logger {
-
-inline void log_msg(const char* level, const char* fmt, ...) {
-    std::printf("[%s] ", level);
+inline void LogWrite(const char* level, const char* fmt, ...) {
+    std::fprintf(stderr, "[%s] ", level);
     va_list args;
     va_start(args, fmt);
-    std::vprintf(fmt, args);
+    std::vfprintf(stderr, fmt, args);
     va_end(args);
-    std::printf("\n");
-    std::fflush(stdout);
+    std::fprintf(stderr, "\n");
+    std::fflush(stderr);
 }
 
-} // namespace logger
+} // namespace detail
 
-#if ACTIVE_LOG_LEVEL <= LOG_LEVEL_DEBUG
-#ifndef LOG_DEBUG
-#define LOG_DEBUG(...) ::logger::log_msg("DEBUG", __VA_ARGS__)
-#endif
-#else
-#ifndef LOG_DEBUG
-#define LOG_DEBUG(...) do {} while (0)
-#endif
-#endif
-
-#if ACTIVE_LOG_LEVEL <= LOG_LEVEL_INFO
 #ifndef LOG_INFO
-#define LOG_INFO(...) ::logger::log_msg("INFO", __VA_ARGS__)
-#endif
-#else
-#ifndef LOG_INFO
-#define LOG_INFO(...) do {} while (0)
-#endif
+#define LOG_INFO(...) ::detail::LogWrite("INFO", __VA_ARGS__)
 #endif
 
-#if ACTIVE_LOG_LEVEL <= LOG_LEVEL_WARN
 #ifndef LOG_WARN
-#define LOG_WARN(...) ::logger::log_msg("WARN", __VA_ARGS__)
-#endif
-#else
-#ifndef LOG_WARN
-#define LOG_WARN(...) do {} while (0)
-#endif
+#define LOG_WARN(...) ::detail::LogWrite("WARN", __VA_ARGS__)
 #endif
 
-#if ACTIVE_LOG_LEVEL <= LOG_LEVEL_ERROR
 #ifndef LOG_ERROR
-#define LOG_ERROR(...) ::logger::log_msg("ERROR", __VA_ARGS__)
+#define LOG_ERROR(...) ::detail::LogWrite("ERROR", __VA_ARGS__)
 #endif
-#else
-#ifndef LOG_ERROR
-#define LOG_ERROR(...) do {} while (0)
+
+#ifndef LOG_DEBUG
+#define LOG_DEBUG(...) ::detail::LogWrite("DEBUG", __VA_ARGS__)
 #endif
+
+#ifndef LOGI
+#define LOGI(...) LOG_INFO(__VA_ARGS__)
 #endif
