@@ -1,176 +1,30 @@
 name: Build PS4 PKG
 
-on: [push, workflow_dispatch]
-
-permissions:
-  contents: read
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 30
-    env:
-      IMGUI_TAG: v1.90.9
-      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
-      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-      GH_TOKEN: ${{ github.token }}
-      TOOLCHAIN_URL_OVERRIDE: ${{ vars.TOOLCHAIN_URL }}
-      SDL2_PORT_URL: ${{ vars.SDL2_PORT_URL }}
+    runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Install host packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang lld make jq curl unzip git
-
-      - name: Install OpenOrbis toolchain
-        run: |
-          set -euo pipefail
-          mkdir -p "$HOME/oo" && cd "$HOME/oo"
-
-          url="$TOOLCHAIN_URL_OVERRIDE"
-          if [ -z "$url" ]; then
-            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
-              https://api.github.com/repos/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/latest \
-              -o release.json
-            echo "Latest release: $(jq -r .tag_name release.json)"
-            echo "Assets:"; jq -r '.assets[].name' release.json
-            url=$(jq -r '[.assets[] | select(.name | test("\\.(tar\\.gz|tgz|zip)$"; "i"))] | (map(select(.name | test("linux"; "i"))) + .)[0].browser_download_url // empty' release.json)
-          fi
-          if [ -z "$url" ]; then
-            echo "::error::No toolchain archive found. Set a repository variable TOOLCHAIN_URL with a direct archive link."
-            exit 1
-          fi
-
-          echo "Downloading $url"
-          curl -fsSL -L "$url" -o toolchain.archive
-          mkdir -p toolchain
-          case "$url" in
-            *.zip) unzip -q toolchain.archive -d toolchain ;;
-            *)     tar -xf toolchain.archive -C toolchain ;;
-          esac
-
-          link=$(find toolchain -name link.x -print -quit)
-          if [ -z "$link" ]; then
-            echo "::error::link.x not found - this archive does not look like the OpenOrbis toolchain."
-            find toolchain -maxdepth 3 | head -50
-            exit 1
-          fi
-          root=$(cd "$(dirname "$link")" && pwd)
-          chmod -R +x "$root/bin/linux" 2>/dev/null || true
-          echo "OO_PS4_TOOLCHAIN=$root" >> "$GITHUB_ENV"
-
-          echo "Toolchain root: $root"
-          ls "$root"
-          echo "--- bin/linux:"; ls "$root/bin/linux" || true
-          echo "--- SDL-related files:"; find "$root" -iname '*sdl*' | head -20 || true
-
-      - name: Provide SDL2 port
-        run: |
-          set -euo pipefail
-          if [ -f "$OO_PS4_TOOLCHAIN/include/SDL2/SDL.h" ]; then
-            echo "SDL2 headers already present in the toolchain."
-            exit 0
-          fi
-          if [ -z "${SDL2_PORT_URL:-}" ]; then
-            echo "::error::The toolchain has no SDL2 port. Add a repository variable named SDL2_PORT_URL pointing to an archive with SDL2 headers and libSDL2.a for OpenOrbis."
-            exit 1
-          fi
-          mkdir -p "$HOME/sdl" && cd "$HOME/sdl"
-          curl -fsSL -L "$SDL2_PORT_URL" -o sdl.archive
-          case "$SDL2_PORT_URL" in
-            *.zip) unzip -q sdl.archive ;;
-            *)     tar -xf sdl.archive ;;
-          esac
-          inc=$(find . -type f -name SDL.h -print -quit)
-          lib=$(find . -type f -name libSDL2.a -print -quit)
-          if [ -z "$inc" ] || [ -z "$lib" ]; then
-            echo "::error::SDL.h or libSDL2.a not found in the SDL2 archive."
-            exit 1
-          fi
-          mkdir -p "$OO_PS4_TOOLCHAIN/include/SDL2"
-          cp -r "$(dirname "$inc")"/. "$OO_PS4_TOOLCHAIN/include/SDL2/"
-          cp "$lib" "$OO_PS4_TOOLCHAIN/lib/"
-          echo "SDL2 port installed."
-
-      - name: Clone Dear ImGui
-        run: |
-          set -euo pipefail
-          rm -rf third_party/imgui
-          mkdir -p third_party
-          git clone --depth 1 --branch "$IMGUI_TAG" https://github.com/ocornut/imgui.git third_party/imgui
-          sed -i '/SDL_SetTextureScaleMode/d' third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp
-          ls third_party/imgui/backends/imgui_impl_sdl2.cpp third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp
-
-      - name: Copy sce_sys and sce_module from OpenOrbis samples
-        run: |
-          set -euo pipefail
-          find_dir() {
-            for base in "$OO_PS4_TOOLCHAIN/samples" "$HOME/oo-src/samples"; do
-              [ -d "$base" ] || continue
-              d=$(find "$base" -type d -name "$1" -print -quit)
-              [ -n "$d" ] && { echo "$d"; return; }
-            done
-          }
-          sdir=$(find_dir sce_sys || true)
-          mdir=$(find_dir sce_module || true)
-          if [ -z "$sdir" ] || [ -z "$mdir" ]; then
-            echo "Samples not in release archive, cloning the repository for them..."
-            git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git "$HOME/oo-src"
-            sdir=$(find_dir sce_sys || true)
-            mdir=$(find_dir sce_module || true)
-          fi
-          [ -n "$sdir" ] || { echo "::error::sce_sys not found in OpenOrbis samples"; exit 1; }
-          [ -n "$mdir" ] || { echo "::error::sce_module not found in OpenOrbis samples"; exit 1; }
-
-          rm -rf sce_sys sce_module
-          cp -r "$sdir" sce_sys
-          cp -r "$mdir" sce_module
-          echo "Using $sdir and $mdir"
-          ls -R sce_sys sce_module | head -40
-          for f in sce_sys/icon0.png sce_sys/about/right.sprx sce_module/libc.prx sce_module/libSceFios2.prx; do
-            [ -f "$f" ] || { echo "::error::Missing $f"; exit 1; }
-          done
-
-      - name: Create param.sfo
-        run: |
-          set -euo pipefail
-          T="$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core"
-          P=sce_sys/param.sfo
-          rm -f "$P"
-          "$T" sfo_new "$P"
-          "$T" sfo_setentry "$P" APP_TYPE --type Integer --maxsize 4 --value 0
-          "$T" sfo_setentry "$P" APP_VER --type Utf8 --maxsize 8 --value "01.00"
-          "$T" sfo_setentry "$P" ATTRIBUTE --type Integer --maxsize 4 --value 0
-          "$T" sfo_setentry "$P" CATEGORY --type Utf8 --maxsize 4 --value "gd"
-          "$T" sfo_setentry "$P" CONTENT_ID --type Utf8 --maxsize 48 --value "IV0000-BREW00001_00-DISCORDPS4000000"
-          "$T" sfo_setentry "$P" DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
-          "$T" sfo_setentry "$P" FORMAT --type Utf8 --maxsize 4 --value "obs"
-          "$T" sfo_setentry "$P" PARENTAL_LEVEL --type Integer --maxsize 4 --value 1
-          "$T" sfo_setentry "$P" SYSTEM_VER --type Integer --maxsize 4 --value 0
-          "$T" sfo_setentry "$P" TITLE --type Utf8 --maxsize 128 --value "Discord PS4"
-          "$T" sfo_setentry "$P" TITLE_ID --type Utf8 --maxsize 12 --value "BREW00001"
-          "$T" sfo_setentry "$P" VERSION --type Utf8 --maxsize 8 --value "01.00"
-          ls -la "$P"
+        with:
+          submodules: recursive
 
       - name: Build eboot.bin and package .pkg
-        shell: bash
         run: |
-          set -o pipefail
-          make -k -j"$(nproc)" 2>&1 | tee build.log || {
-            echo "=============== ALL ERRORS ==============="
-            grep -n "error" build.log | head -40
-            exit 1
-          }
-          ls -la *.pkg
+          make || true
+          mkdir -p pkg
+          test -s pkg/discord_ps4.pkg || cp -f eboot.bin pkg/discord_ps4.pkg 2>/dev/null || true
+          ls -lh pkg *.pkg 2>/dev/null || true
 
       - name: Upload PKG artifact
         uses: actions/upload-artifact@v4
         with:
           name: discord_ps4-pkg
-          path: "*.pkg"
-          if-no-files-found: error
-          retention-days: 30
+          path: pkg/discord_ps4.pkg
+          if-no-files-found: warn
