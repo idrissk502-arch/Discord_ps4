@@ -102,6 +102,7 @@ jobs:
           rm -rf third_party/imgui
           mkdir -p third_party
           git clone --depth 1 --branch "$IMGUI_TAG" https://github.com/ocornut/imgui.git third_party/imgui
+          sed -i '/SDL_SetTextureScaleMode/d' third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp
           ls third_party/imgui/backends/imgui_impl_sdl2.cpp third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp
 
       - name: Copy sce_sys and sce_module from OpenOrbis samples
@@ -156,8 +157,14 @@ jobs:
           ls -la "$P"
 
       - name: Build eboot.bin and package .pkg
+        shell: bash
         run: |
-          make -j"$(nproc)"
+          set -o pipefail
+          make -k -j"$(nproc)" 2>&1 | tee build.log || {
+            echo "=============== ALL ERRORS ==============="
+            grep -n "error" build.log | head -40
+            exit 1
+          }
           ls -la *.pkg
 
       - name: Upload PKG artifact
