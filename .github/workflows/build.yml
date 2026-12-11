@@ -14,7 +14,7 @@ jobs:
       DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       GH_TOKEN: ${{ github.token }}
-      TOOLCHAIN_URL_OVERRIDE: ${{ vars.TOOLCHAIN_URL }}
+      TOOLCHAIN_URL_OVERRIDE: ${{ vars.TOOLCHAIN_URL_OVERRIDE }}
       SDL2_PORT_URL: ${{ vars.SDL2_PORT_URL }}
 
     steps:
@@ -24,7 +24,7 @@ jobs:
       - name: Install host packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld make curl unzip git
+          sudo apt-get install -y clang
 
       - name: Install OpenOrbis toolchain
         run: |
@@ -36,10 +36,11 @@ jobs:
             curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
               https://api.github.com/repos/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/latest \
               -o release.json
-            url=$(python3 -c 'import json,re; d=json.load(open("release.json")); assets=d.get("assets",[]); arch=[a.get("browser_download_url","") for a in assets if re.search(r"\.(tar\.gz|tgz|zip)$",a.get("name",""),re.I)]; linux=[a.get("browser_download_url","") for a in assets if re.search(r"\.(tar\.gz|tgz|zip)$",a.get("name",""),re.I) and re.search(r"linux",a.get("name",""),re.I)]; print(linux[0] if linux else (arch[0] if arch else ""))')
+            url=$(python3 -c 'import json; d=json.load(open("release.json")); print(next((a["browser_download_url"] for a in d.get("assets",[]) if a["name"].endswith((".zip",".tar.gz",".tar.xz",".tgz"))), ""))')
           fi
+
           if [ -z "$url" ]; then
-            echo "::error::No toolchain archive found. Set a repository variable TOOLCHAIN_URL with a direct archive link."
+            echo "::error::No toolchain archive URL found"
             exit 1
           fi
 
@@ -50,21 +51,21 @@ jobs:
             *)     tar -xf toolchain.archive -C toolchain ;;
           esac
 
-          link=$(find toolchain -name link.x -print -quit)
-          [ -n "$link" ] || { echo "::error::link.x not found"; exit 1; }
+          link=$(find toolchain -name "link.x" -type f | head -n 1 || true)
+          [ -n "$link" ] || { echo "::error::link.x not found in toolchain"; exit 1; }
           root=$(cd "$(dirname "$link")" && pwd)
-          chmod -R +x "$root/bin/linux" 2>/dev/null || true
+          chmod -R +x "$root/bin/linux"
           echo "OO_PS4_TOOLCHAIN=$root" >> "$GITHUB_ENV"
 
       - name: Provide SDL2 port
         run: |
           set -euo pipefail
           if [ -f "$OO_PS4_TOOLCHAIN/include/SDL2/SDL.h" ]; then
-            echo "SDL2 headers already present in the toolchain."
+            echo "SDL2 headers already present"
             exit 0
           fi
           if [ -z "${SDL2_PORT_URL:-}" ]; then
-            echo "::error::The toolchain has no SDL2 port. Add a repository variable named SDL2_PORT_URL."
+            echo "::error::The toolchain lacks SDL2 and SDL2_PORT_URL is not set"
             exit 1
           fi
           mkdir -p "$HOME/sdl" && cd "$HOME/sdl"
@@ -73,11 +74,11 @@ jobs:
             *.zip) unzip -q sdl.archive ;;
             *)     tar -xf sdl.archive ;;
           esac
-          inc=$(find . -type f -name SDL.h -print -quit)
-          lib=$(find . -type f -name libSDL2.a -print -quit)
-          [ -n "$inc" ] && [ -n "$lib" ] || { echo "::error::SDL.h or libSDL2.a not found"; exit 1; }
-          mkdir -p "$OO_PS4_TOOLCHAIN/include/SDL2"
-          cp -r "$(dirname "$inc")"/. "$OO_PS4_TOOLCHAIN/include/SDL2/"
+          inc=$(find . -type f -name "SDL.h" | head -n 1 || true)
+          lib=$(find . -type f -name "libSDL2.a" | head -n 1 || true)
+          [ -n "$inc" ] && [ -n "$lib" ] || { echo "::error::SDL2 headers or libSDL2.a missing in archive"; exit 1; }
+          mkdir -p "$OO_PS4_TOOLCHAIN/include/SDL2" "$OO_PS4_TOOLCHAIN/lib"
+          cp -r "$(dirname "$inc")/." "$OO_PS4_TOOLCHAIN/include/SDL2/"
           cp "$lib" "$OO_PS4_TOOLCHAIN/lib/"
 
       - name: Clone Dear ImGui
@@ -85,26 +86,28 @@ jobs:
           set -euo pipefail
           rm -rf third_party/imgui
           mkdir -p third_party
-          git clone --depth 1 --branch "$IMGUI_TAG" https://github.com/ocornut/imgui.git third_party/imgui
+          git clone --depth 1 --branch "${IMGUI_TAG}" https://github.com/ocornut/imgui.git third_party/imgui
 
-      - name: Copy sce_sys and sce_module from OpenOrbis samples
+      - name: Copy sce_sys and sce_module
         run: |
           set -euo pipefail
           find_dir() {
-            for base in "$OO_PS4_TOOLCHAIN/samples" "$HOME/oo-src/samples"; do
+            local target="$1"
+            for base in "$OO_PS4_TOOLCHAIN" "$OO_PS4_TOOLCHAIN/share" "$OO_PS4_TOOLCHAIN/samples"; do
               [ -d "$base" ] || continue
-              d=$(find "$base" -type d -name "$1" -print -quit)
-              [ -n "$d" ] && { echo "$d"; return; }
+              local d
+              d=$(find "$base" -type d -name "$target" | head -n 1 || true)
+              [ -n "$d" ] && { echo "$d"; return 0; }
             done
           }
-          sdir=$(find_dir sce_sys || true)
-          mdir=$(find_dir sce_module || true)
+          sdir=$(find_dir "sce_sys" || true)
+          mdir=$(find_dir "sce_module" || true)
           if [ -z "$sdir" ] || [ -z "$mdir" ]; then
-            git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git "$HOME/oo-src"
-            sdir=$(find_dir sce_sys || true)
-            mdir=$(find_dir sce_module || true)
+            git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git /tmp/oo_repo
+            sdir=$(find_dir "sce_sys" || true)
+            mdir=$(find_dir "sce_module" || true)
           fi
-          [ -n "$sdir" ] && [ -n "$mdir" ] || { echo "::error::sce_sys or sce_module not found"; exit 1; }
+          [ -n "$sdir" ] && [ -n "$mdir" ]
           rm -rf sce_sys sce_module
           cp -r "$sdir" sce_sys
           cp -r "$mdir" sce_module
@@ -112,22 +115,22 @@ jobs:
       - name: Create param.sfo
         run: |
           set -euo pipefail
-          T="$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core"
+          T="$OO_PS4_TOOLCHAIN/bin/linux"
           P=sce_sys/param.sfo
           rm -f "$P"
-          "$T" sfo_new "$P"
-          "$T" sfo_setentry "$P" APP_TYPE --type Integer --maxsize 4 --value 0
-          "$T" sfo_setentry "$P" APP_VER --type Utf8 --maxsize 8 --value "01.00"
-          "$T" sfo_setentry "$P" ATTRIBUTE --type Integer --maxsize 4 --value 0
-          "$T" sfo_setentry "$P" CATEGORY --type Utf8 --maxsize 4 --value "gd"
-          "$T" sfo_setentry "$P" CONTENT_ID --type Utf8 --maxsize 48 --value "IV0000-BREW00001_00-DISCORDPS4000000"
-          "$T" sfo_setentry "$P" DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
-          "$T" sfo_setentry "$P" FORMAT --type Utf8 --maxsize 4 --value "obs"
-          "$T" sfo_setentry "$P" PARENTAL_LEVEL --type Integer --maxsize 4 --value 1
-          "$T" sfo_setentry "$P" SYSTEM_VER --type Integer --maxsize 4 --value 0
-          "$T" sfo_setentry "$P" TITLE --type Utf8 --maxsize 128 --value "Discord PS4"
-          "$T" sfo_setentry "$P" TITLE_ID --type Utf8 --maxsize 12 --value "BREW00001"
-          "$T" sfo_setentry "$P" VERSION --type Utf8 --maxsize 8 --value "01.00"
+          "$T/sfo_new" "$P"
+          "$T/sfo_setentry" "$P" APP_TYPE --type uint32 --value 1
+          "$T/sfo_setentry" "$P" APP_VER --type utf8 --value "01.00"
+          "$T/sfo_setentry" "$P" ATTRIBUTE --type uint32 --value 0
+          "$T/sfo_setentry" "$P" CATEGORY --type utf8 --value "ac"
+          "$T/sfo_setentry" "$P" CONTENT_ID --type utf8 --value "IV0000-BREW00001_00-DISCORDPS4000000"
+          "$T/sfo_setentry" "$P" DOWNLOAD_DATA_SIZE --type uint32 --value 0
+          "$T/sfo_setentry" "$P" FORMAT --type utf8 --value "obs"
+          "$T/sfo_setentry" "$P" PARENTAL_LEVEL --type uint32 --value 0
+          "$T/sfo_setentry" "$P" SYSTEM_VER --type uint32 --value 0
+          "$T/sfo_setentry" "$P" TITLE --type utf8 --value "Discord PS4"
+          "$T/sfo_setentry" "$P" TITLE_ID --type utf8 --value "BREW00001"
+          "$T/sfo_setentry" "$P" VERSION --type utf8 --value "01.00"
 
       - name: Build eboot.bin and package .pkg
         shell: bash
@@ -138,16 +141,16 @@ jobs:
             echo '#pragma once'
             echo '#include <cstdio>'
             echo '#ifndef LOG_INFO'
-            echo '#define LOG_INFO(...) do { std::printf("[INFO] " __VA_ARGS__); std::printf("\n"); } while (0)'
+            echo '#define LOG_INFO(...)'
             echo '#endif'
             echo '#ifndef LOG_WARN'
-            echo '#define LOG_WARN(...) do { std::printf("[WARN] " __VA_ARGS__); std::printf("\n"); } while (0)'
+            echo '#define LOG_WARN(...)'
             echo '#endif'
             echo '#ifndef LOG_ERROR'
-            echo '#define LOG_ERROR(...) do { std::printf("[ERROR] " __VA_ARGS__); std::printf("\n"); } while (0)'
+            echo '#define LOG_ERROR(...)'
             echo '#endif'
             echo '#ifndef LOG_DEBUG'
-            echo '#define LOG_DEBUG(...) do { std::printf("[DEBUG] " __VA_ARGS__); std::printf("\n"); } while (0)'
+            echo '#define LOG_DEBUG(...)'
             echo '#endif'
           } > src/logger.h
 
@@ -160,9 +163,9 @@ jobs:
             echo '#endif'
             echo '#ifndef nanosleep'
             echo 'static inline int nanosleep(const struct timespec *req, struct timespec *rem) {'
-            echo '    (void)req;'
-            echo '    (void)rem;'
-            echo '    return 0;'
+            echo '  (void)req;'
+            echo '  (void)rem;'
+            echo '  return 0;'
             echo '}'
             echo '#endif'
             echo '#ifdef __cplusplus'
@@ -170,7 +173,34 @@ jobs:
             echo '#endif'
           } > src/oo_compat.h
 
-          make -j"$(nproc)" CXXFLAGS_EXTRA="-include src/oo_compat.h" eboot.bin
+          python3 - << 'EOF'
+          import glob, re
+
+          replacements = [
+              (r'#include\s*<cstdint>', '#include <stdint.h>'),
+              (r'#include\s*<cstddef>', '#include <stddef.h>'),
+              (r'#include\s*<cstdlib>', '#include <stdlib.h>'),
+              (r'#include\s*<cstdio>', '#include <stdio.h>'),
+              (r'#include\s*<cstring>', '#include <string.h>'),
+              (r'#include\s*<cmath>', '#include <math.h>'),
+              (r'#include\s*<algorithm>', ''),
+              (r'#include\s*<vector>', ''),
+          ]
+
+          for path in glob.glob('src/**/*', recursive=True):
+              if path.endswith(('.h', '.hpp', '.cpp', '.c')):
+                  with open(path, 'r', encoding='utf-8', errors='ignore') as f:
+                      content = f.read()
+                  new_content = content
+                  for pattern, repl in replacements:
+                      new_content = re.sub(pattern, repl, new_content)
+                  if new_content != content:
+                      with open(path, 'w', encoding='utf-8') as f:
+                          f.write(new_content)
+                      print(f'Patched {path}')
+          EOF
+
+          make -j"$(nproc)" CXXFLAGS_EXTRA="${CXXFLAGS_EXTRA:-}"
 
           {
             echo '<?xml version="1.0" encoding="utf-8"?>'
@@ -190,7 +220,7 @@ jobs:
             echo '</psproject>'
           } > pkg.gp4
 
-          make -j"$(nproc)" CXXFLAGS_EXTRA="-include src/oo_compat.h"
+          make -j"$(nproc)" CXXFLAGS_EXTRA="${CXXFLAGS_EXTRA:-}"
           ls -la *.pkg
 
       - name: Upload PKG artifact
