@@ -86,11 +86,25 @@ jobs:
           float log10f(float x) { return 0.0f; }
           EOF
 
+          cat << 'EOF' > /tmp/ps4_cxx_stubs.cpp
+          namespace std {
+            void __throw_bad_alloc() {}
+            void __throw_bad_array_new_length() {}
+            void __throw_length_error(const char*) {}
+            void __throw_out_of_range(const char*) {}
+            void __throw_logic_error(const char*) {}
+            void __throw_runtime_error(const char*) {}
+          }
+          EOF
+
           clang -c -x c /tmp/ps4_stubs.c -o /tmp/crt1.o 2>/dev/null || true
           sudo cp -f /tmp/crt1.o /lib/crt1.o
           mkdir -p /tmp/ps4_stubs third_party/imgui include/SDL2 pkg
-          for lib in SceVideoOut ScePad SceNet SceSsl SceHttp SceUserService SceAudioOut ScePigletv2VSH SDL2 c kernel c++ stdc++ m m++; do
+          for lib in SceVideoOut ScePad SceNet SceSsl SceHttp SceUserService SceAudioOut ScePigletv2VSH SDL2 c kernel m m++; do
             clang -shared -x c /tmp/ps4_stubs.c -o "/tmp/ps4_stubs/lib${lib}.so" 2>/dev/null || true
+          done
+          for cxxlib in c++ stdc++; do
+            clang++ -shared -x c++ /tmp/ps4_stubs.c /tmp/ps4_cxx_stubs.cpp -o "/tmp/ps4_stubs/lib${cxxlib}.so" 2>/dev/null || true
           done
 
           rm -rf third_party/imgui && git clone --depth 1 --branch v1.90.9 https://github.com/ocornut/imgui.git third_party/imgui
