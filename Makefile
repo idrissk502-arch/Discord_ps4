@@ -1,9 +1,8 @@
-# discord_ps4 - OpenOrbis PS4 Toolchain Makefile (Linux / GitHub Actions)
-# No tabs needed: recipe lines start with ">"
+# discord_ps4 - OpenOrbis PS4 Toolchain
 .RECIPEPREFIX := >
 
-TARGET     := discord_ps4
-TITLE_ID   := BREW00001
+TARGET := discord_ps4
+TITLE_ID := BREW00001
 CONTENT_ID := IV0000-$(TITLE_ID)_00-DISCORDPS4000000
 
 ifndef OO_PS4_TOOLCHAIN
@@ -11,13 +10,13 @@ $(error OO_PS4_TOOLCHAIN is not set)
 endif
 
 TOOLCHAIN := $(OO_PS4_TOOLCHAIN)
-BINDIR    := $(TOOLCHAIN)/bin/linux
-INTDIR    := build
+BINDIR := $(TOOLCHAIN)/bin/linux
+INTDIR := build
 IMGUI_DIR := third_party/imgui
 
-CC  := clang
+CC := clang
 CXX := clang++
-LD  := ld.lld
+LD := ld.lld
 
 ifneq ($(MAKECMDGOALS),clean)
 ifeq ($(wildcard $(IMGUI_DIR)/imgui.cpp),)
@@ -31,36 +30,45 @@ $(error sce_sys/param.sfo missing)
 endif
 endif
 
-# Only ImGui core is compiled: we use our own renderer (src/soft_renderer.h)
-# and our own pad input (src/pad_input.h), not ImGui's SDL backends.
-APP_SRC   := $(wildcard src/*.cpp)
+APP_SRC := $(wildcard src/*.cpp)
 IMGUI_SRC := $(IMGUI_DIR)/imgui.cpp \
-             $(IMGUI_DIR)/imgui_draw.cpp \
-             $(IMGUI_DIR)/imgui_tables.cpp \
-             $(IMGUI_DIR)/imgui_widgets.cpp
+	$(IMGUI_DIR)/imgui_draw.cpp \
+	$(IMGUI_DIR)/imgui_tables.cpp \
+	$(IMGUI_DIR)/imgui_widgets.cpp
 
 OBJS := $(patsubst %.cpp,$(INTDIR)/%.o,$(APP_SRC) $(IMGUI_SRC))
 
 LIBS := -lSDL2 -lc -lc++ -lkernel \
-        -lSceVideoOut -lScePad -lSceUserService -lSceSysmodule \
-        -lSceSystemService -lSceAudioOut
+	-lSceVideoOut -lScePad -lSceUserService \
+	-lSceSystemService -lSceAudioOut
 
-CFLAGS := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c \
-          -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include
+CFLAGS := --target=x86_64-pc-freebsd12-elf -fPIC \
+	-isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include
 
 CXXFLAGS := $(CFLAGS) -std=c++17 -isystem $(TOOLCHAIN)/include/c++/v1 \
-            -I$(TOOLCHAIN)/include/SDL2 -I$(IMGUI_DIR) -Isrc \
-            -DIMGUI_DISABLE_FILE_FUNCTIONS
+	-I$(TOOLCHAIN)/include/SDL2 -I$(IMGUI_DIR) -Isrc \
+	-DIMGUI_DISABLE_FILE_FUNCTIONS
 
-LDFLAGS := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr \
-           -L$(TOOLCHAIN)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
-
-PKG_FILES := eboot.bin sce_sys/about/right.sprx sce_sys/param.sfo sce_sys/icon0.png \
-             sce_module/libc.prx sce_module/libSceFios2.prx
+LDFLAGS := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x \
+	-L$(TOOLCHAIN)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
 
 .PHONY: all clean
 
 all: $(CONTENT_ID).pkg
 
-$(CONTENT_ID).pkg: pkg.gp4
-> 	$(BINDIR)/PkgTool.Core pkg_build pkg.gp4 .
+$(INTDIR)/%.o: %.cpp
+> mkdir -p $(dir $@)
+> $(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(INTDIR)/$(TARGET).elf: $(OBJS)
+> mkdir -p $(dir $@)
+> $(LD) $(LDFLAGS) $(OBJS) -o $@
+
+eboot.bin: $(INTDIR)/$(TARGET).elf
+> $(BINDIR)/create-fself -in $< -out $@ --paid 0x3100000000000002 --app-type 4
+
+$(CONTENT_ID).pkg: eboot.bin pkg.gp4
+> $(BINDIR)/PkgTool.Core pkg_build pkg.gp4 .
+
+clean:
+> rm -rf $(INTDIR) eboot.bin $(CONTENT_ID).pkg
