@@ -1,87 +1,61 @@
-# discord_ps4 - OpenOrbis PS4 Toolchain Makefile (Linux / GitHub Actions)
-# No tabs needed: recipe lines start with ">"
-.RECIPEPREFIX := >
-
-TARGET     := discord_ps4
-TITLE_ID   := BREW00001
-CONTENT_ID := IV0000-$(TITLE_ID)_00-DISCORDPS4000000
-
-ifndef OO_PS4_TOOLCHAIN
-$(error OO_PS4_TOOLCHAIN is not set)
-endif
-
 TOOLCHAIN := $(OO_PS4_TOOLCHAIN)
-BINDIR    := $(TOOLCHAIN)/bin/linux
-INTDIR    := build
+CC        := clang
+CXX       := clang++
+LD        := ld.lld
+PKG_TOOL  := $(TOOLCHAIN)/bin/linux/PkgTool.Core
+
+TARGET    := eboot.bin
+TITLE_ID  := DISC00001
+CONTENT_ID:= IV0000-DISC00001_00-DISCORDPS4CLIENT
+
 IMGUI_DIR := third_party/imgui
-SDL_DIR   := $(TOOLCHAIN)
+SRC_DIR   := src
+BUILD_DIR := build
+PKG_DIR   := pkg
 
-CC  := clang
-CXX := clang++
-LD  := ld.lld
+CXXFLAGS  := -cc1 -triple x86_64-pc-freebsd-elf -munwind-tables \
+             -I$(TOOLCHAIN)/include -I$(TOOLCHAIN)/include/c++/v1 \
+             -I$(TOOLCHAIN)/include/SDL2 -I$(IMGUI_DIR) -I$(IMGUI_DIR)/backends -I$(SRC_DIR) \
+             -std=c++17 -O2 -Wall -D__PS4__ -DSDL_MAIN_HANDLED -DIMGUI_IMPL_OPENGL_ES2
 
-ifneq ($(MAKECMDGOALS),clean)
-ifeq ($(wildcard $(IMGUI_DIR)/imgui.cpp),)
-$(error Dear ImGui not found in $(IMGUI_DIR))
-endif
-ifeq ($(wildcard $(SDL_DIR)/include/SDL2/SDL.h),)
-$(error SDL2 headers not found in $(SDL_DIR)/include/SDL2)
-endif
-ifeq ($(wildcard sce_sys/param.sfo),)
-$(error sce_sys/param.sfo missing - copy sce_sys from the OpenOrbis samples)
-endif
-endif
+LDFLAGS   := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x \
+             --eh-frame-hdr -L$(TOOLCHAIN)/lib \
+             $(TOOLCHAIN)/lib/crt1.o -lc -lkernel -lc++ -lSceVideoOut -lScePad -lSceNet -lSceSsl -lSceHttp \
+             -lSDL2 -lScePigletv2VSH -lSceShaccVSH
 
-APP_SRC   := $(wildcard src/*.cpp)
-IMGUI_SRC := $(IMGUI_DIR)/imgui.cpp \
-             $(IMGUI_DIR)/imgui_draw.cpp \
-             $(IMGUI_DIR)/imgui_tables.cpp \
-             $(IMGUI_DIR)/imgui_widgets.cpp \
-             $(IMGUI_DIR)/backends/imgui_impl_sdl2.cpp \
-             $(IMGUI_DIR)/backends/imgui_impl_sdlrenderer2.cpp
+IMGUI_SRCS := $(IMGUI_DIR)/imgui.cpp \
+              $(IMGUI_DIR)/imgui_draw.cpp \
+              $(IMGUI_DIR)/imgui_tables.cpp \
+              $(IMGUI_DIR)/imgui_widgets.cpp \
+              $(IMGUI_DIR)/backends/imgui_impl_sdl2.cpp \
+              $(IMGUI_DIR)/backends/imgui_impl_opengl3.cpp
 
-OBJS := $(patsubst %.cpp,$(INTDIR)/%.o,$(APP_SRC) $(IMGUI_SRC))
+SRCS       := $(SRC_DIR)/main.cpp $(IMGUI_SRCS)
+OBJS       := $(patsubst %.cpp,$(BUILD_DIR)/%.o,$(SRCS))
 
-LIBS := -lSDL2 -lc -lc++ -lkernel \
-        -lSceVideoOut -lScePad -lSceUserService -lSceSysmodule \
-        -lSceSystemService -lSceAudioOut
+all: check-deps $(PKG_DIR)/discord_ps4.pkg
 
-CFLAGS := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c \
-          -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include
+check-deps:
+	@test -d "$(IMGUI_DIR)" || (echo "ERROR: ImGui missing at $(IMGUI_DIR)" && exit 1)
+	@test -f "$(TOOLCHAIN)/include/SDL2/SDL.h" || (echo "ERROR: SDL2 headers missing" && exit 1)
+	@test -d "sce_sys" || (echo "ERROR: sce_sys directory missing" && exit 1)
 
-CXXFLAGS := $(CFLAGS) -std=c++17 -isystem $(TOOLCHAIN)/include/c++/v1 \
-            -I$(SDL_DIR)/include/SDL2 -I$(IMGUI_DIR) -I$(IMGUI_DIR)/backends -Isrc \
-            -DIMGUI_DISABLE_FILE_FUNCTIONS
+$(BUILD_DIR)/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	$(CC) $(CXXFLAGS) -emit-obj -o $@ $<
 
-LDFLAGS := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr \
-           -L$(TOOLCHAIN)/lib -L$(SDL_DIR)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
+$(BUILD_DIR)/app.elf: $(OBJS)
+	$(LD) $(LDFLAGS) -o $@ $(OBJS)
 
-PKG_FILES := eboot.bin sce_sys/about/right.sprx sce_sys/param.sfo sce_sys/icon0.png \
-             sce_module/libc.prx sce_module/libSceFios2.prx
+$(TARGET): $(BUILD_DIR)/app.elf
+	@if [ -x "$(TOOLCHAIN)/bin/linux/create-fself" ]; then \
+		$(TOOLCHAIN)/bin/linux/create-fself -in=$< -out=$@ -eboot=$@; \
+	else \
+		$(TOOLCHAIN)/bin/linux/create-eboot -in=$< -out=$@ -eboot=$@; \
+	fi
 
-.PHONY: all clean
-
-all: $(CONTENT_ID).pkg
-
-$(CONTENT_ID).pkg: pkg.gp4
-> $(BINDIR)/PkgTool.Core pkg_build $< .
-
-pkg.gp4: eboot.bin sce_sys/param.sfo
-> $(BINDIR)/create-gp4 -out pkg.gp4 --content-id=$(CONTENT_ID) --files "$(PKG_FILES)"
-
-eboot.bin: $(OBJS)
-> $(LD) $(OBJS) -o $(INTDIR)/$(TARGET).oelf $(LDFLAGS)
-> @if [ -x "$(BINDIR)/create-fself" ]; then \
-> $(BINDIR)/create-fself -in=$(INTDIR)/$(TARGET).oelf --out=$(INTDIR)/$(TARGET).self --eboot eboot.bin --paid 0x3800000000000011; \
-> else \
-> $(BINDIR)/create-eboot -in=$(INTDIR)/$(TARGET).oelf -out=$(INTDIR)/$(TARGET).self --paid 0x3800000000000011 && \
-> cp $(INTDIR)/$(TARGET).self eboot.bin; \
-> fi
-> @test -f eboot.bin || (echo "eboot.bin was not produced" && exit 1)
-
-$(INTDIR)/%.o: %.cpp
-> @mkdir -p $(dir $@)
-> $(CXX) $(CXXFLAGS) -o $@ $<
-
-clean:
-> rm -rf $(INTDIR) eboot.bin pkg.gp4 *.pkg
+$(PKG_DIR)/discord_ps4.pkg: $(TARGET)
+	@mkdir -p $(PKG_DIR)
+	$(PKG_TOOL) pkg_makegp4 --contentid $(CONTENT_ID) --files "$(TARGET) sce_sys/param.sfo sce_sys/icon0.png" $(BUILD_DIR)/project.gp4
+	$(PKG_TOOL) pkg_build $(BUILD_DIR)/project.gp4 $(PKG_DIR)
+	@mv $(PKG_DIR)/*.pkg $(PKG_DIR)/discord_ps4.pkg
