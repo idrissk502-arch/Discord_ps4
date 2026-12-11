@@ -48,7 +48,7 @@ CFLAGS := --target=x86_64-pc-freebsd12-elf -fPIC \
 
 CXXFLAGS := $(CFLAGS) -std=c++17 -isystem $(TOOLCHAIN)/include/c++/v1 \
 	-I$(TOOLCHAIN)/include/SDL2 -I$(IMGUI_DIR) -I$(IMGUI_DIR)/backends -Isrc \
-	-DIMGUI_DISABLE_FILE_FUNCTIONS
+	-DIMGUI_DISABLE_FILE_FUNCTIONS $(CXXFLAGS_EXTRA)
 
 LDFLAGS := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x \
 	-L$(TOOLCHAIN)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
