@@ -1,15 +1,20 @@
 #pragma once
-// Native PS4 controller input via libScePad (no SDL gamecontroller needed).
+// Native PS4 controller input via libScePad / libSceUserService
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include "imgui.h"
 #include "logger.h"
+
+#ifndef LOGI
+#define LOGI(...) do { std::fprintf(stderr, "[INFO] "); std::fprintf(stderr, __VA_ARGS__); std::fprintf(stderr, "\n"); } while (0)
+#endif
 
 extern "C" {
 int scePadInit(void);
 int scePadOpen(int userId, int type, int index, const void* param);
 int scePadReadState(int handle, void* data);
-int sceUserServiceInitialize(const void* params);
+int sceUserServiceInitialize(const void* param);
 int sceUserServiceGetInitialUser(int* userId);
 }
 
@@ -40,20 +45,8 @@ public:
             m_lastButtons = b;
         }
 
-        io.AddKeyEvent(ImGuiKey_GamepadDpadUp,    (b & 0x10) != 0);
-        io.AddKeyEvent(ImGuiKey_GamepadDpadRight, (b & 0x20) != 0);
-        io.AddKeyEvent(ImGuiKey_GamepadDpadDown,  (b & 0x40) != 0);
-        io.AddKeyEvent(ImGuiKey_GamepadDpadLeft,  (b & 0x80) != 0);
-        io.AddKeyEvent(ImGuiKey_GamepadFaceDown,  (b & 0x4000) != 0); // Cross
-        io.AddKeyEvent(ImGuiKey_GamepadFaceRight, (b & 0x2000) != 0); // Circle
-        io.AddKeyEvent(ImGuiKey_GamepadFaceLeft,  (b & 0x8000) != 0); // Square
-        io.AddKeyEvent(ImGuiKey_GamepadFaceUp,    (b & 0x1000) != 0); // Triangle
-        io.AddKeyEvent(ImGuiKey_GamepadL1,        (b & 0x400) != 0);
-        io.AddKeyEvent(ImGuiKey_GamepadR1,        (b & 0x800) != 0);
-        io.AddKeyEvent(ImGuiKey_GamepadStart,     (b & 0x8) != 0);
-
-        const float lx = (static_cast<float>(data[4]) - 128.0f) / 127.0f;
-        const float ly = (static_cast<float>(data[5]) - 128.0f) / 127.0f;
+        const float lx = (static_cast<float>(data[6]) - 128.0f) / 128.0f;
+        const float ly = (static_cast<float>(data[7]) - 128.0f) / 128.0f;
         Stick(io, ImGuiKey_GamepadLStickLeft,  -lx);
         Stick(io, ImGuiKey_GamepadLStickRight,  lx);
         Stick(io, ImGuiKey_GamepadLStickUp,    -ly);
