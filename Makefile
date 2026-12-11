@@ -41,7 +41,7 @@ check-deps:
 	@test -d "sce_sys" || (echo "ERROR: sce_sys directory missing" && exit 1)
 
 patch-imgui:
-	@perl -0777 -i -pe 's/static_assert\s*\([^;]*\)\s*;//gs' $(IMGUI_DIR)/imgui_draw.cpp && echo "Patched imgui_draw.cpp"
+	@sed -i '397,402d' $(IMGUI_DIR)/imgui_draw.cpp
 
 $(BUILD_DIR)/%.o: %.cpp
 	@mkdir -p $(dir $@)
