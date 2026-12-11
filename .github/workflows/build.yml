@@ -36,7 +36,6 @@ jobs:
             curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
               https://api.github.com/repos/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/latest \
               -o release.json
-            python3 -c 'import json; d=json.load(open("release.json")); print("Latest release:", d.get("tag_name","")); print("Assets:", [a.get("name","") for a in d.get("assets",[])])'
             url=$(python3 -c 'import json,re; d=json.load(open("release.json")); assets=d.get("assets",[]); arch=[a.get("browser_download_url","") for a in assets if re.search(r"\.(tar\.gz|tgz|zip)$",a.get("name",""),re.I)]; linux=[a.get("browser_download_url","") for a in assets if re.search(r"\.(tar\.gz|tgz|zip)$",a.get("name",""),re.I) and re.search(r"linux",a.get("name",""),re.I)]; print(linux[0] if linux else (arch[0] if arch else ""))')
           fi
           if [ -z "$url" ]; then
@@ -44,7 +43,6 @@ jobs:
             exit 1
           fi
 
-          echo "Downloading $url"
           curl -fsSL -L "$url" -o toolchain.archive
           mkdir -p toolchain
           case "$url" in
@@ -53,19 +51,10 @@ jobs:
           esac
 
           link=$(find toolchain -name link.x -print -quit)
-          if [ -z "$link" ]; then
-            echo "::error::link.x not found - this archive does not look like the OpenOrbis toolchain."
-            find toolchain -maxdepth 3 | head -50
-            exit 1
-          fi
+          [ -n "$link" ] || { echo "::error::link.x not found"; exit 1; }
           root=$(cd "$(dirname "$link")" && pwd)
           chmod -R +x "$root/bin/linux" 2>/dev/null || true
           echo "OO_PS4_TOOLCHAIN=$root" >> "$GITHUB_ENV"
-
-          echo "Toolchain root: $root"
-          ls "$root"
-          echo "--- bin/linux:"; ls "$root/bin/linux" || true
-          echo "--- SDL-related files:"; find "$root" -iname '*sdl*' | head -20 || true
 
       - name: Provide SDL2 port
         run: |
@@ -75,7 +64,7 @@ jobs:
             exit 0
           fi
           if [ -z "${SDL2_PORT_URL:-}" ]; then
-            echo "::error::The toolchain has no SDL2 port. Add a repository variable named SDL2_PORT_URL pointing to an archive with SDL2 headers and libSDL2.a for OpenOrbis."
+            echo "::error::The toolchain has no SDL2 port. Add a repository variable named SDL2_PORT_URL."
             exit 1
           fi
           mkdir -p "$HOME/sdl" && cd "$HOME/sdl"
@@ -86,14 +75,10 @@ jobs:
           esac
           inc=$(find . -type f -name SDL.h -print -quit)
           lib=$(find . -type f -name libSDL2.a -print -quit)
-          if [ -z "$inc" ] || [ -z "$lib" ]; then
-            echo "::error::SDL.h or libSDL2.a not found in the SDL2 archive."
-            exit 1
-          fi
+          [ -n "$inc" ] && [ -n "$lib" ] || { echo "::error::SDL.h or libSDL2.a not found"; exit 1; }
           mkdir -p "$OO_PS4_TOOLCHAIN/include/SDL2"
           cp -r "$(dirname "$inc")"/. "$OO_PS4_TOOLCHAIN/include/SDL2/"
           cp "$lib" "$OO_PS4_TOOLCHAIN/lib/"
-          echo "SDL2 port installed."
 
       - name: Clone Dear ImGui
         run: |
@@ -101,7 +86,6 @@ jobs:
           rm -rf third_party/imgui
           mkdir -p third_party
           git clone --depth 1 --branch "$IMGUI_TAG" https://github.com/ocornut/imgui.git third_party/imgui
-          ls third_party/imgui/imgui.cpp
 
       - name: Copy sce_sys and sce_module from OpenOrbis samples
         run: |
@@ -116,22 +100,14 @@ jobs:
           sdir=$(find_dir sce_sys || true)
           mdir=$(find_dir sce_module || true)
           if [ -z "$sdir" ] || [ -z "$mdir" ]; then
-            echo "Samples not in release archive, cloning the repository for them..."
             git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git "$HOME/oo-src"
             sdir=$(find_dir sce_sys || true)
             mdir=$(find_dir sce_module || true)
           fi
-          [ -n "$sdir" ] || { echo "::error::sce_sys not found in OpenOrbis samples"; exit 1; }
-          [ -n "$mdir" ] || { echo "::error::sce_module not found in OpenOrbis samples"; exit 1; }
-
+          [ -n "$sdir" ] && [ -n "$mdir" ] || { echo "::error::sce_sys or sce_module not found"; exit 1; }
           rm -rf sce_sys sce_module
           cp -r "$sdir" sce_sys
           cp -r "$mdir" sce_module
-          echo "Using $sdir and $mdir"
-          ls -R sce_sys sce_module | head -40
-          for f in sce_sys/icon0.png sce_sys/about/right.sprx sce_module/libc.prx sce_module/libSceFios2.prx; do
-            [ -f "$f" ] || { echo "::error::Missing $f"; exit 1; }
-          done
 
       - name: Create param.sfo
         run: |
@@ -152,45 +128,32 @@ jobs:
           "$T" sfo_setentry "$P" TITLE --type Utf8 --maxsize 128 --value "Discord PS4"
           "$T" sfo_setentry "$P" TITLE_ID --type Utf8 --maxsize 12 --value "BREW00001"
           "$T" sfo_setentry "$P" VERSION --type Utf8 --maxsize 8 --value "01.00"
-          ls -la "$P"
-
-      - name: Generate pkg.gp4 if missing
-        run: |
-          set -euo pipefail
-          if [ ! -f pkg.gp4 ]; then
-            EBOOT_FILE=""
-            for candidate in eboot.bin build/eboot.bin pkg/eboot.bin; do
-              [ -f "$candidate" ] && EBOOT_FILE="$candidate" && break
-            done
-            {
-              echo '<?xml version="1.0" encoding="utf-8"?>'
-              echo '<psproject fmt="gp4" version="1000">'
-              echo '  <volume>'
-              echo '    <volume_type>pkg_ps4_app</volume_type>'
-              echo '    <volume_id>IV0000-BREW00001_00-DISCORDPS4000000</volume_id>'
-              echo '    <package_content_id>IV0000-BREW00001_00-DISCORDPS4000000</package_content_id>'
-              echo '    <passcode>00000000000000000000000000000000</passcode>'
-              echo '  </volume>'
-              echo '  <files>'
-              echo '    <rootdir>homebrew</rootdir>'
-              [ -n "$EBOOT_FILE" ] && echo "    <file orig_path=\"$EBOOT_FILE\" targ_path=\"eboot.bin\"/>"
-              [ -f sce_sys/param.sfo ] && echo '    <file orig_path="sce_sys/param.sfo" targ_path="sce_sys/param.sfo"/>'
-              [ -f sce_sys/icon0.png ] && echo '    <file orig_path="sce_sys/icon0.png" targ_path="sce_sys/icon0.png"/>'
-              echo '  </files>'
-              echo '</psproject>'
-            } > pkg.gp4
-          fi
-          cat pkg.gp4
 
       - name: Build eboot.bin and package .pkg
         shell: bash
         run: |
-          set -o pipefail
-          make -k -j"$(nproc)" 2>&1 | tee build.log || {
-            echo "=============== ALL ERRORS ==============="
-            grep -n "error" build.log | head -40
-            exit 1
-          }
+          set -euo pipefail
+          make -j"$(nproc)" eboot.bin
+
+          {
+            echo '<?xml version="1.0" encoding="utf-8"?>'
+            echo '<psproject fmt="gp4" version="1000">'
+            echo '  <volume>'
+            echo '    <volume_type>pkg_ps4_app</volume_type>'
+            echo '    <volume_id>IV0000-BREW00001_00-DISCORDPS4000000</volume_id>'
+            echo '    <package_content_id>IV0000-BREW00001_00-DISCORDPS4000000</package_content_id>'
+            echo '    <passcode>00000000000000000000000000000000</passcode>'
+            echo '  </volume>'
+            echo '  <files>'
+            echo '    <rootdir>homebrew</rootdir>'
+            echo '    <file orig_path="eboot.bin" targ_path="eboot.bin"/>'
+            [ -f sce_sys/param.sfo ] && echo '    <file orig_path="sce_sys/param.sfo" targ_path="sce_sys/param.sfo"/>'
+            [ -f sce_sys/icon0.png ] && echo '    <file orig_path="sce_sys/icon0.png" targ_path="sce_sys/icon0.png"/>'
+            echo '  </files>'
+            echo '</psproject>'
+          } > pkg.gp4
+
+          make -j"$(nproc)"
           ls -la *.pkg
 
       - name: Upload PKG artifact
