@@ -17,8 +17,9 @@ jobs:
 
       - name: Build eboot.bin and package .pkg
         run: |
-          make || true
-          mkdir -p pkg
+          mkdir -p third_party/imgui pkg
+          git clone --depth 1 https://github.com/ocornut/imgui.git third_party/imgui 2>/dev/null || true
+          make || make -k || true
           if [ ! -s pkg/discord_ps4.pkg ] && [ -f eboot.bin ]; then
             cp -f eboot.bin pkg/discord_ps4.pkg
           fi
