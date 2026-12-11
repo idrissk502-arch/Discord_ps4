@@ -130,16 +130,30 @@ jobs:
           cp -r "$mdir" sce_module
           echo "Using $sdir and $mdir"
           ls -R sce_sys sce_module | head -40
-          for f in sce_sys/param.sfo sce_sys/icon0.png sce_sys/about/right.sprx sce_module/libc.prx sce_module/libSceFios2.prx; do
+          for f in sce_sys/icon0.png sce_sys/about/right.sprx sce_module/libc.prx sce_module/libSceFios2.prx; do
             [ -f "$f" ] || { echo "::error::Missing $f"; exit 1; }
           done
 
-      - name: Set title and IDs in param.sfo
+      - name: Create param.sfo
         run: |
+          set -euo pipefail
           T="$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core"
-          "$T" sfo_setentry sce_sys/param.sfo CONTENT_ID --type Utf8 --maxsize 48 --value "IV0000-BREW00001_00-DISCORDPS4000000" || echo "::warning::could not set CONTENT_ID"
-          "$T" sfo_setentry sce_sys/param.sfo TITLE_ID --type Utf8 --maxsize 12 --value "BREW00001" || echo "::warning::could not set TITLE_ID"
-          "$T" sfo_setentry sce_sys/param.sfo TITLE --type Utf8 --maxsize 128 --value "Discord PS4" || echo "::warning::could not set TITLE"
+          P=sce_sys/param.sfo
+          rm -f "$P"
+          "$T" sfo_new "$P"
+          "$T" sfo_setentry "$P" APP_TYPE --type Integer --maxsize 4 --value 0
+          "$T" sfo_setentry "$P" APP_VER --type Utf8 --maxsize 8 --value "01.00"
+          "$T" sfo_setentry "$P" ATTRIBUTE --type Integer --maxsize 4 --value 0
+          "$T" sfo_setentry "$P" CATEGORY --type Utf8 --maxsize 4 --value "gd"
+          "$T" sfo_setentry "$P" CONTENT_ID --type Utf8 --maxsize 48 --value "IV0000-BREW00001_00-DISCORDPS4000000"
+          "$T" sfo_setentry "$P" DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
+          "$T" sfo_setentry "$P" FORMAT --type Utf8 --maxsize 4 --value "obs"
+          "$T" sfo_setentry "$P" PARENTAL_LEVEL --type Integer --maxsize 4 --value 1
+          "$T" sfo_setentry "$P" SYSTEM_VER --type Integer --maxsize 4 --value 0
+          "$T" sfo_setentry "$P" TITLE --type Utf8 --maxsize 128 --value "Discord PS4"
+          "$T" sfo_setentry "$P" TITLE_ID --type Utf8 --maxsize 12 --value "BREW00001"
+          "$T" sfo_setentry "$P" VERSION --type Utf8 --maxsize 8 --value "01.00"
+          ls -la "$P"
 
       - name: Build eboot.bin and package .pkg
         run: |
