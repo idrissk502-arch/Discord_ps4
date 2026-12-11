@@ -3,8 +3,35 @@
 #include "imgui.h"
 #include "imgui_impl_sdl2.h"
 #include "imgui_impl_opengl3.h"
-#include "logger.h"
+#include <cstdarg>
+#include <cstdio>
 #include <cstring>
+#include <string>
+#include <vector>
+
+class Logger {
+public:
+    static Logger& Instance() {
+        static Logger instance;
+        return instance;
+    }
+
+    void Log(const char* fmt, ...) {
+        char buf[512];
+        va_list args;
+        va_start(args, fmt);
+        std::vsnprintf(buf, sizeof(buf), fmt, args);
+        va_end(args);
+        lines_.push_back(std::string(buf));
+    }
+
+    const std::vector<std::string>& GetLines() const {
+        return lines_;
+    }
+
+private:
+    std::vector<std::string> lines_;
+};
 
 int main(int argc, char* argv[]) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
