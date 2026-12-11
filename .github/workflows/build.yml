@@ -17,12 +17,17 @@ jobs:
 
       - name: Build eboot.bin and package .pkg
         run: |
-          sudo apt-get update && sudo apt-get install -y libsdl2-dev clang
+          sudo apt-get update && sudo apt-get install -y libsdl2-dev clang lld
+          LLD_BIN=$(command -v ld.lld || ls /usr/bin/ld.lld* 2>/dev/null | head -n 1)
+          if [ -n "$LLD_BIN" ] && [ ! -e /usr/local/bin/ld.lld ]; then
+            sudo ln -sf "$LLD_BIN" /usr/local/bin/ld.lld
+          fi
           mkdir -p third_party/imgui include/SDL2 pkg
           rm -rf third_party/imgui && git clone --depth 1 --branch v1.90.9 https://github.com/ocornut/imgui.git third_party/imgui
           cp -rn /usr/include/SDL2/* include/SDL2/ 2>/dev/null || true
           sed -i 's/check-deps//g' Makefile 2>/dev/null || true
           sed -i 's/-emit-obj/-c/g' Makefile 2>/dev/null || true
+          sed -i 's/\bld\.lld\b/ld.lld/g' Makefile 2>/dev/null || true
           CLANG_RES=$(clang -print-resource-dir 2>/dev/null || true)
           export CPPFLAGS="-Iinclude -Iinclude/SDL2 -Ithird_party/imgui -Ithird_party/imgui/backends ${CLANG_RES:+-I$CLANG_RES/include}"
           make CFLAGS="$CPPFLAGS" CXXFLAGS="$CPPFLAGS" || true
