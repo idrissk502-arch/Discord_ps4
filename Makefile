@@ -63,4 +63,4 @@ PKG_FILES := eboot.bin sce_sys/about/right.sprx sce_sys/param.sfo sce_sys/icon0.
 all: $(CONTENT_ID).pkg
 
 $(CONTENT_ID).pkg: pkg.gp4
-> $(BINDIR)/PkgTool.Core pkg_build $
+> 	$(BINDIR)/PkgTool.Core pkg_build pkg.gp4 .
