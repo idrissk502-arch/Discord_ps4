@@ -15,7 +15,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build eboot.bin and package .pkg
+      - name: Prepare PS4 build environment
         run: |
           sudo apt-get update && sudo apt-get install -y libsdl2-dev clang lld
           LLD_BIN=$(command -v ld.lld || ls /usr/bin/ld.lld* 2>/dev/null | head -n 1)
@@ -26,14 +26,17 @@ jobs:
           clang -c -x c - -o /tmp/crt1.o <<< "void _start(void) {}" 2>/dev/null || true
           sudo cp -f /tmp/crt1.o /lib/crt1.o
           mkdir -p /tmp/ps4_stubs third_party/imgui include/SDL2 pkg
-          for lib in SceVideoOut ScePad SceNet SceSsl SceHttp SceUserService SceAudioOut SDL2 ScePigletv2VSH c kernel c++; do
+          for lib in SceVideoOut ScePad SceNet SceSsl SceHttp SceUserService SceAudioOut ScePigletv2VSH kernel; do
             clang -shared -x c - -o "/tmp/ps4_stubs/lib${lib}.so" <<< "" 2>/dev/null || true
           done
           rm -rf third_party/imgui && git clone --depth 1 --branch v1.90.9 https://github.com/ocornut/imgui.git third_party/imgui
           cp -rn /usr/include/SDL2/* include/SDL2/ 2>/dev/null || true
-          sed -i 's/check-deps//g' Makefile 2>/dev/null || true
-          sed -i 's/-emit-obj/-c/g' Makefile 2>/dev/null || true
-          sed -i 's/\bld\.lld\b/ld.lld -L\/tmp\/ps4_stubs/g' Makefile 2>/dev/null || true
+          sed -i -e 's/check-deps//g' -e 's/-emit-obj/-c/g' Makefile 2>/dev/null || true
+          sed -i 's/\bld\.lld\b/ld.lld --error-limit=0 -L\/tmp\/ps4_stubs/g' Makefile 2>/dev/null || true
+          sed -i 's/-lc\b/-lSDL2 -lc -lstdc++ -lm/g' Makefile 2>/dev/null || true
+
+      - name: Build eboot.bin and package .pkg
+        run: |
           CLANG_RES=$(clang -print-resource-dir 2>/dev/null || true)
           export CPPFLAGS="-Iinclude -Iinclude/SDL2 -Ithird_party/imgui -Ithird_party/imgui/backends ${CLANG_RES:+-I$CLANG_RES/include}"
           make CFLAGS="$CPPFLAGS" CXXFLAGS="$CPPFLAGS" || true
