@@ -22,7 +22,7 @@ CXXFLAGS  := -cc1 -triple x86_64-pc-freebsd-elf \
 LDFLAGS   := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x \
              --eh-frame-hdr -L$(TOOLCHAIN)/lib \
              $(TOOLCHAIN)/lib/crt1.o -lc -lkernel -lc++ -lSceVideoOut -lScePad -lSceNet -lSceSsl -lSceHttp \
-             -lSDL2 -lScePigletv2VSH
+             -lSceUserService -lSceAudioOut -lSDL2 -lScePigletv2VSH
 
 IMGUI_SRCS := $(IMGUI_DIR)/imgui.cpp \
               $(IMGUI_DIR)/imgui_draw.cpp \
