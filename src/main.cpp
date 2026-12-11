@@ -3,8 +3,9 @@
 #include "imgui_impl_sdl2.h"
 #include "soft_renderer.h"
 
-#include <cstdint>
-#include <vector>
+#include <stdint.h>
+#include <stddef.h>
+#include <stdlib.h>
 
 #if defined(__has_include)
 #  if __has_include("pad_input.h")
@@ -16,7 +17,7 @@ int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
 
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
+    if (SDL_Init(SDL_INIT_VIDEO) < 0) {
         return 1;
     }
 
@@ -31,8 +32,18 @@ int main(int argc, char** argv) {
         kHeight,
         SDL_WINDOW_SHOWN
     );
-
     if (!window) {
+        SDL_Quit();
+        return 1;
+    }
+
+    SDL_Renderer* renderer = SDL_CreateRenderer(
+        window,
+        -1,
+        SDL_RENDERER_SOFTWARE
+    );
+    if (!renderer) {
+        SDL_DestroyWindow(window);
         SDL_Quit();
         return 1;
     }
@@ -40,15 +51,21 @@ int main(int argc, char** argv) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
-    io.DisplaySize = ImVec2(static_cast<float>(kWidth), static_cast<float>(kHeight));
-    ImGui::StyleColorsDark();
+    io.DisplaySize = ImVec2((float)kWidth, (float)kHeight);
 
-    ImGui_ImplSDL2_InitForOther(window);
+    ImGui_ImplSDL2_InitForSDLRenderer(window, renderer);
 
-    SoftRenderer renderer;
-    std::vector<uint32_t> framebuffer(static_cast<size_t>(kWidth * kHeight), 0xFF1E1F22u);
+    SoftRenderer soft_renderer;
+    if (!soft_renderer.Init(renderer, kWidth, kHeight)) {
+        ImGui_ImplSDL2_Shutdown();
+        ImGui::DestroyContext();
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return 1;
+    }
+
     bool running = true;
-
     while (running) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -58,40 +75,22 @@ int main(int argc, char** argv) {
             }
         }
 
-        renderer.Clear(
-            framebuffer.data(),
-            kWidth,
-            kHeight,
-            SoftColor{30, 31, 34, 255}
-        );
-
-        renderer.DrawRect(
-            framebuffer.data(),
-            kWidth,
-            kHeight,
-            24,
-            24,
-            240,
-            kHeight - 48,
-            SoftColor{43, 45, 49, 255}
-        );
-
         ImGui_ImplSDL2_NewFrame();
         ImGui::NewFrame();
 
-        ImGui::SetNextWindowPos(ImVec2(284.0f, 24.0f), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize(ImVec2(972.0f, static_cast<float>(kHeight - 48)), ImGuiCond_FirstUseEver);
         ImGui::Begin("Discord PS4");
-        ImGui::Text("OpenOrbis / SDL2 + ImGui + SoftRenderer ready.");
+        ImGui::Text("Ready");
         ImGui::End();
 
         ImGui::Render();
-
-        SDL_Delay(16);
+        soft_renderer.Render(ImGui::GetDrawData());
+        soft_renderer.Present();
     }
 
+    soft_renderer.Shutdown();
     ImGui_ImplSDL2_Shutdown();
     ImGui::DestroyContext();
+    SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
     return 0;
