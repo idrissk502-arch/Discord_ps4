@@ -22,6 +22,9 @@ jobs:
           if [ -n "$LLD_BIN" ] && [ ! -e /usr/local/bin/ld.lld ]; then
             sudo ln -sf "$LLD_BIN" /usr/local/bin/ld.lld
           fi
+          printf 'SECTIONS { . = 0x400000; .text : { *(.text*) } .rodata : { *(.rodata*) } .data : { *(.data*) } .bss : { *(.bss*) } }\n' | sudo tee /link.x >/dev/null
+          clang -c -x c - -o /tmp/crt1.o <<< "void _start(void) {}" 2>/dev/null || true
+          sudo cp -f /tmp/crt1.o /lib/crt1.o
           mkdir -p /tmp/ps4_stubs third_party/imgui include/SDL2 pkg
           for lib in SceVideoOut ScePad SceNet SceSsl SceHttp SceUserService SceAudioOut SDL2 ScePigletv2VSH c kernel c++; do
             clang -shared -x c - -o "/tmp/ps4_stubs/lib${lib}.so" <<< "" 2>/dev/null || true
