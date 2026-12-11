@@ -38,6 +38,16 @@ jobs:
           int strcmp(const char *s1, const char *s2) { return 0; }
           char *strstr(const char *haystack, const char *needle) { return 0; }
           size_t strlen(const char *s) { return 0; }
+          double floor(double x) { return x; }
+          float floorf(float x) { return x; }
+          double ceil(double x) { return x; }
+          float ceilf(float x) { return x; }
+          double sqrt(double x) { return x; }
+          float sqrtf(float x) { return x; }
+          double pow(double x, double y) { return x; }
+          double fmod(double x, double y) { return 0.0; }
+          double fabs(double x) { return x < 0 ? -x : x; }
+          float fabsf(float x) { return x < 0 ? -x : x; }
           EOF
           clang -c -x c /tmp/ps4_stubs.c -o /tmp/crt1.o 2>/dev/null || true
           sudo cp -f /tmp/crt1.o /lib/crt1.o
