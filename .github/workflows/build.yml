@@ -88,6 +88,20 @@ jobs:
           EOF
 
           cat << 'EOF' > /tmp/ps4_cxx_stubs.cpp
+          #include <stddef.h>
+          namespace std { struct nothrow_t { explicit nothrow_t() = default; }; }
+
+          void *operator new(size_t) { return nullptr; }
+          void *operator new[](size_t) { return nullptr; }
+          void *operator new(size_t, const std::nothrow_t &) noexcept { return nullptr; }
+          void *operator new[](size_t, const std::nothrow_t &) noexcept { return nullptr; }
+          void operator delete(void *) noexcept {}
+          void operator delete[](void *) noexcept {}
+          void operator delete(void *, size_t) noexcept {}
+          void operator delete[](void *, size_t) noexcept {}
+          void operator delete(void *, const std::nothrow_t &) noexcept {}
+          void operator delete[](void *, const std::nothrow_t &) noexcept {}
+
           extern "C" int __gxx_personality_v0(...) { return 0; }
           namespace std {
             void __throw_bad_alloc() {}
