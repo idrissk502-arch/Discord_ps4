@@ -116,32 +116,84 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p sce_sys
-          P=sce_sys/param.sfo
+          P="sce_sys/param.sfo"
 
-          sfo_tool=$(find "$OO_PS4_TOOLCHAIN" -type f \( -name "*sfo*" -o -name "*SFO*" \) -executable 2>/dev/null | head -n 1 || true)
-
-          if [ -n "$sfo_tool" ]; then
-            echo "Found SFO tool: $sfo_tool"
-            rm -f "$P"
-            if "$sfo_tool" new "$P" >/dev/null 2>&1; then
-              "$sfo_tool" setentry "$P" APP_TYPE --type uint32 --value 1 || true
-              "$sfo_tool" setentry "$P" APP_VER --type utf8 --value "01.00" || true
-              "$sfo_tool" setentry "$P" ATTRIBUTE --type uint32 --value 0 || true
-              "$sfo_tool" setentry "$P" CATEGORY --type utf8 --value "ac" || true
-              "$sfo_tool" setentry "$P" CONTENT_ID --type utf8 --value "IV0000-BREW00001_00-DISCORDPS4000000" || true
-              "$sfo_tool" setentry "$P" DOWNLOAD_DATA_SIZE --type uint32 --value 0 || true
-              "$sfo_tool" setentry "$P" FORMAT --type utf8 --value "obs" || true
-              "$sfo_tool" setentry "$P" PARENTAL_LEVEL --type uint32 --value 0 || true
-              "$sfo_tool" setentry "$P" SYSTEM_VER --type uint32 --value 0 || true
-              "$sfo_tool" setentry "$P" TITLE --type utf8 --value "Discord PS4" || true
-              "$sfo_tool" setentry "$P" TITLE_ID --type utf8 --value "BREW00001" || true
-              "$sfo_tool" setentry "$P" VERSION --type utf8 --value "01.00" || true
-            else
-              echo "SFO tool does not use 'new' subcommand; leaving existing/template param.sfo if present"
-            fi
-          else
-            echo "No SFO generator binary found in toolchain; continuing"
+          found_sfo=$(find "$OO_PS4_TOOLCHAIN" . -maxdepth 4 -name "param.sfo" -type f 2>/dev/null | grep -v "^./sce_sys/param.sfo$" | head -n 1 || true)
+          if [ -n "$found_sfo" ]; then
+            cp "$found_sfo" "$P"
+            echo "Copied existing param.sfo from $found_sfo"
+            exit 0
           fi
+
+          python3 - << 'EOF'
+          import struct
+
+          entries = [
+              ("APP_TYPE", "uint32", 1),
+              ("APP_VER", "utf8", "01.00"),
+              ("ATTRIBUTE", "uint32", 0),
+              ("CATEGORY", "utf8", "ac"),
+              ("CONTENT_ID", "utf8", "IV0000-BREW00001_00-DISCORDPS4000000"),
+              ("DOWNLOAD_DATA_SIZE", "uint32", 0),
+              ("FORMAT", "utf8", "obs"),
+              ("PARENTAL_LEVEL", "uint32", 0),
+              ("SYSTEM_VER", "uint32", 0),
+              ("TITLE", "utf8", "Discord PS4"),
+              ("TITLE_ID", "utf8", "BREW00001"),
+              ("VERSION", "utf8", "01.00"),
+          ]
+
+          entries.sort(key=lambda x: x[0])
+
+          key_table = bytearray()
+          data_table = bytearray()
+          index_table = bytearray()
+
+          for key, etype, val in entries:
+              key_offset = len(key_table)
+              key_table.extend(key.encode("utf-8") + b"\x00")
+
+              while len(data_table) % 4 != 0:
+                  data_table.append(0)
+              data_offset = len(data_table)
+
+              if etype == "uint32":
+                  fmt_code = 0x0404
+                  raw = struct.pack("<I", int(val))
+                  max_len = 4
+              else:
+                  fmt_code = 0x0204
+                  raw_str = val.encode("utf-8") + b"\x00"
+                  max_len = len(raw_str)
+                  while max_len % 4 != 0:
+                      max_len += 1
+                  raw = raw_str.ljust(max_len, b"\x00")
+
+              data_table.extend(raw)
+              index_table.extend(struct.pack("<HHIII", key_offset, fmt_code, len(raw), max_len, data_offset))
+
+          while len(key_table) % 4 != 0:
+              key_table.append(0)
+
+          header_len = 20
+          key_table_offset = header_len + len(index_table)
+          data_table_offset = key_table_offset + len(key_table)
+
+          header = struct.pack(
+              "<IIIII",
+              0x46535000,
+              0x0101,
+              key_table_offset,
+              data_table_offset,
+              len(entries),
+          )
+
+          with open("sce_sys/param.sfo", "wb") as f:
+              f.write(header + index_table + key_table + data_table)
+
+          print("Generated sce_sys/param.sfo successfully")
+          EOF
+          ls -lh "$P"
 
       - name: Build eboot.bin and package .pkg
         shell: bash
