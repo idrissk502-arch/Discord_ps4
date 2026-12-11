@@ -5,9 +5,9 @@
 #include <SDL.h>
 #include "imgui.h"
 
-#include <cstdint>
-#include <cstddef>
-#include <cstdlib>
+#include <stdint.h>
+#include <stddef.h>
+#include <stdlib.h>
 
 namespace {
 template <typename T>
@@ -56,7 +56,7 @@ public:
         if (m_w <= 0 || m_h <= 0) return false;
 
         m_fbCount = (size_t)width * (size_t)height;
-        m_fb = (uint32_t*)std::malloc(m_fbCount * sizeof(uint32_t));
+        m_fb = (uint32_t*)malloc(m_fbCount * sizeof(uint32_t));
         if (!m_fb) {
             m_fbCount = 0;
             return false;
@@ -92,7 +92,7 @@ public:
             m_tex = nullptr;
         }
         if (m_fb) {
-            std::free(m_fb);
+            free(m_fb);
             m_fb = nullptr;
             m_fbCount = 0;
         }
