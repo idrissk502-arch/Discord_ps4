@@ -16,7 +16,7 @@ PKG_DIR   := pkg
 CXXFLAGS  := -cc1 -triple x86_64-pc-freebsd-elf \
              -I$(TOOLCHAIN)/include -I$(TOOLCHAIN)/include/c++/v1 \
              -I$(TOOLCHAIN)/include/SDL2 -I$(IMGUI_DIR) -I$(IMGUI_DIR)/backends -I$(SRC_DIR) \
-             -std=c++17 -O2 -Wall -D__PS4__ -DSDL_MAIN_HANDLED -DIMGUI_IMPL_OPENGL_ES2 -DIMGUI_DISABLE_STATIC_ASSERT
+             -std=c++17 -O2 -Wall -D__PS4__ -DSDL_MAIN_HANDLED -DIMGUI_IMPL_OPENGL_ES2
 
 LDFLAGS   := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x \
              --eh-frame-hdr -L$(TOOLCHAIN)/lib \
@@ -33,12 +33,15 @@ IMGUI_SRCS := $(IMGUI_DIR)/imgui.cpp \
 SRCS       := $(SRC_DIR)/main.cpp $(IMGUI_SRCS)
 OBJS       := $(patsubst %.cpp,$(BUILD_DIR)/%.o,$(SRCS))
 
-all: check-deps $(PKG_DIR)/discord_ps4.pkg
+all: check-deps patch-imgui $(PKG_DIR)/discord_ps4.pkg
 
 check-deps:
 	@test -d "$(IMGUI_DIR)" || (echo "ERROR: ImGui missing at $(IMGUI_DIR)" && exit 1)
 	@test -f "$(TOOLCHAIN)/include/SDL2/SDL.h" || (echo "ERROR: SDL2 headers missing" && exit 1)
 	@test -d "sce_sys" || (echo "ERROR: sce_sys directory missing" && exit 1)
+
+patch-imgui:
+	@sed -i 's/\bstatic_assert\b/\/\/ static_assert/g' $(IMGUI_DIR)/imgui_draw.cpp
 
 $(BUILD_DIR)/%.o: %.cpp
 	@mkdir -p $(dir $@)
