@@ -5,10 +5,9 @@
 #include <SDL.h>
 #include "imgui.h"
 
-#include <cmath>
 #include <cstdint>
 #include <cstddef>
-#include <vector>
+#include <cstdlib>
 
 namespace {
 template <typename T>
@@ -16,6 +15,24 @@ inline T sr_min(T a, T b) { return a < b ? a : b; }
 
 template <typename T>
 inline T sr_max(T a, T b) { return a > b ? a : b; }
+
+inline float sr_fabs(float x) {
+    return x < 0.0f ? -x : x;
+}
+
+inline int sr_floor_int(float x) {
+    int i = (int)x;
+    return (x < (float)i) ? (i - 1) : i;
+}
+
+inline int sr_ceil_int(float x) {
+    int i = (int)x;
+    return (x > (float)i) ? (i + 1) : i;
+}
+
+inline int sr_round_int(float x) {
+    return (x >= 0.0f) ? (int)(x + 0.5f) : (int)(x - 0.5f);
+}
 }
 
 struct SoftColor {
@@ -27,11 +44,27 @@ struct SoftColor {
 
 class SoftRenderer {
 public:
+    ~SoftRenderer() {
+        Shutdown();
+    }
+
     bool Init(SDL_Renderer* renderer, int width, int height) {
+        Shutdown();
         m_renderer = renderer;
         m_w = width;
         m_h = height;
-        m_fb.assign((size_t)width * (size_t)height, 0xFF000000u);
+        if (m_w <= 0 || m_h <= 0) return false;
+
+        m_fbCount = (size_t)width * (size_t)height;
+        m_fb = (uint32_t*)std::malloc(m_fbCount * sizeof(uint32_t));
+        if (!m_fb) {
+            m_fbCount = 0;
+            return false;
+        }
+        for (size_t i = 0; i < m_fbCount; ++i) {
+            m_fb[i] = 0xFF000000u;
+        }
+
         m_tex = SDL_CreateTexture(
             renderer,
             SDL_PIXELFORMAT_ABGR8888,
@@ -57,6 +90,11 @@ public:
         if (m_tex) {
             SDL_DestroyTexture(m_tex);
             m_tex = nullptr;
+        }
+        if (m_fb) {
+            std::free(m_fb);
+            m_fb = nullptr;
+            m_fbCount = 0;
         }
     }
 
@@ -94,7 +132,7 @@ public:
     }
 
     bool Render(ImDrawData* dd) {
-        if (!dd || dd->CmdListsCount == 0 || m_w <= 0 || m_h <= 0 || m_fb.empty()) {
+        if (!dd || dd->CmdListsCount == 0 || m_w <= 0 || m_h <= 0 || !m_fb) {
             return false;
         }
 
@@ -105,7 +143,7 @@ public:
         m_hash = h;
         m_hashValid = true;
 
-        for (size_t i = 0; i < m_fb.size(); ++i) {
+        for (size_t i = 0; i < m_fbCount; ++i) {
             m_fb[i] = 0xFF000000u;
         }
 
@@ -116,10 +154,10 @@ public:
                 const ImDrawCmd& cmd = cl->CmdBuffer[i];
                 if (cmd.UserCallback) continue;
 
-                const int cx0 = sr_max(0, (int)std::floor(cmd.ClipRect.x));
-                const int cy0 = sr_max(0, (int)std::floor(cmd.ClipRect.y));
-                const int cx1 = sr_min(m_w, (int)std::ceil(cmd.ClipRect.z));
-                const int cy1 = sr_min(m_h, (int)std::ceil(cmd.ClipRect.w));
+                const int cx0 = sr_max(0, sr_floor_int(cmd.ClipRect.x));
+                const int cy0 = sr_max(0, sr_floor_int(cmd.ClipRect.y));
+                const int cx1 = sr_min(m_w, sr_ceil_int(cmd.ClipRect.z));
+                const int cy1 = sr_min(m_h, sr_ceil_int(cmd.ClipRect.w));
                 if (cx0 >= cx1 || cy0 >= cy1) continue;
 
                 const ImDrawIdx* idx = cl->IdxBuffer.Data + cmd.IdxOffset;
@@ -133,8 +171,8 @@ public:
     }
 
     void Present() {
-        if (!m_tex || !m_renderer || m_fb.empty()) return;
-        SDL_UpdateTexture(m_tex, nullptr, m_fb.data(), m_w * (int)sizeof(uint32_t));
+        if (!m_tex || !m_renderer || !m_fb) return;
+        SDL_UpdateTexture(m_tex, nullptr, m_fb, m_w * (int)sizeof(uint32_t));
         SDL_RenderCopy(m_renderer, m_tex, nullptr, nullptr);
         SDL_RenderPresent(m_renderer);
     }
@@ -173,12 +211,12 @@ public:
     }
 
     void DrawRect(int x, int y, int w, int h, const SoftColor& col) {
-        if (m_fb.empty() || m_w <= 0 || m_h <= 0) return;
-        DrawRect(m_fb.data(), m_w, m_h, x, y, w, h, col);
+        if (!m_fb || m_w <= 0 || m_h <= 0) return;
+        DrawRect(m_fb, m_w, m_h, x, y, w, h, col);
         m_hashValid = false;
     }
 
-    const std::vector<uint32_t>& Pixels() const {
+    const uint32_t* Pixels() const {
         return m_fb;
     }
 
@@ -186,7 +224,8 @@ private:
     SDL_Renderer* m_renderer = nullptr;
     SDL_Texture* m_tex = nullptr;
     int m_w = 0, m_h = 0;
-    std::vector<uint32_t> m_fb;
+    uint32_t* m_fb = nullptr;
+    size_t m_fbCount = 0;
     const unsigned char* m_font = nullptr;
     int m_fw = 0, m_fh = 0;
     uint64_t m_hash = 0;
@@ -196,8 +235,8 @@ private:
         if (!m_font || m_fw <= 0 || m_fh <= 0) return 255;
         const float fx = tu * (float)m_fw - 0.5f;
         const float fy = tv * (float)m_fh - 0.5f;
-        const int ix = (int)std::floor(fx);
-        const int iy = (int)std::floor(fy);
+        const int ix = sr_floor_int(fx);
+        const int iy = sr_floor_int(fy);
         const float tx = fx - (float)ix;
         const float ty = fy - (float)iy;
 
@@ -210,11 +249,11 @@ private:
         const float top = T(ix, iy) * (1.0f - tx) + T(ix + 1, iy) * tx;
         const float bot = T(ix, iy + 1) * (1.0f - tx) + T(ix + 1, iy + 1) * tx;
         const float v = top * (1.0f - ty) + bot * ty;
-        return sr_min(255, sr_max(0, (int)std::lround(v)));
+        return sr_min(255, sr_max(0, sr_round_int(v)));
     }
 
     static inline int Clamp255(float v) {
-        return v < 0.0f ? 0 : (v > 255.0f ? 255 : (int)std::lround(v));
+        return v < 0.0f ? 0 : (v > 255.0f ? 255 : sr_round_int(v));
     }
 
     static inline void Blend(uint32_t& d, int r, int g, int b, int sa) {
@@ -239,13 +278,13 @@ private:
         const float ccx = c.pos.x - a.pos.x;
         const float ccy = c.pos.y - a.pos.y;
         const float area = bx * ccy - ccx * by;
-        if (std::fabs(area) < 1e-6f) return;
+        if (sr_fabs(area) < 1e-6f) return;
         const float inv = 1.0f / area;
 
         const float minY = sr_min(a.pos.y, sr_min(b.pos.y, c.pos.y));
         const float maxY = sr_max(a.pos.y, sr_max(b.pos.y, c.pos.y));
-        const int ys = sr_max(cy0, (int)std::floor(minY));
-        const int ye = sr_min(cy1, (int)std::ceil(maxY));
+        const int ys = sr_max(cy0, sr_floor_int(minY));
+        const int ye = sr_min(cy1, sr_ceil_int(maxY));
         if (ys >= ye) return;
 
         const bool colEq = (a.col == b.col && a.col == c.col);
@@ -307,8 +346,8 @@ private:
                 }
             }
             if (xmin > xmax) continue;
-            const int xs = sr_max(cx0, (int)std::floor(xmin));
-            const int xe = sr_min(cx1, (int)std::ceil(xmax));
+            const int xs = sr_max(cx0, sr_floor_int(xmin));
+            const int xe = sr_min(cx1, sr_ceil_int(xmax));
             if (xs >= xe) continue;
 
             uint32_t* row = &m_fb[(size_t)y * (size_t)m_w];
