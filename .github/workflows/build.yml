@@ -24,7 +24,7 @@ jobs:
       - name: Install host packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld make jq curl unzip git
+          sudo apt-get install -y clang lld make curl unzip git
 
       - name: Install OpenOrbis toolchain
         run: |
@@ -36,17 +36,8 @@ jobs:
             curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
               https://api.github.com/repos/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/latest \
               -o release.json
-            echo "Latest release: $(python3 -c 'import json; print(json.load(open("release.json")).get("tag_name", ""))')"
-            echo "Assets:"
-            python3 -c 'import json; [print(a.get("name", "")) for a in json.load(open("release.json")).get("assets", [])]'
-            url=$(python3 -c '
-import json, re
-data = json.load(open("release.json"))
-assets = data.get("assets", [])
-archives = [a.get("browser_download_url", "") for a in assets if re.search(r"\.(tar\.gz|tgz|zip)$", a.get("name", ""), re.I)]
-linux = [a.get("browser_download_url", "") for a in assets if re.search(r"\.(tar\.gz|tgz|zip)$", a.get("name", ""), re.I) and re.search(r"linux", a.get("name", ""), re.I)]
-print(linux[0] if linux else (archives[0] if archives else ""))
-')
+            python3 -c 'import json; d=json.load(open("release.json")); print("Latest release:", d.get("tag_name","")); print("Assets:", [a.get("name","") for a in d.get("assets",[])])'
+            url=$(python3 -c 'import json,re; d=json.load(open("release.json")); assets=d.get("assets",[]); arch=[a.get("browser_download_url","") for a in assets if re.search(r"\.(tar\.gz|tgz|zip)$",a.get("name",""),re.I)]; linux=[a.get("browser_download_url","") for a in assets if re.search(r"\.(tar\.gz|tgz|zip)$",a.get("name",""),re.I) and re.search(r"linux",a.get("name",""),re.I)]; print(linux[0] if linux else (arch[0] if arch else ""))')
           fi
           if [ -z "$url" ]; then
             echo "::error::No toolchain archive found. Set a repository variable TOOLCHAIN_URL with a direct archive link."
@@ -167,30 +158,21 @@ print(linux[0] if linux else (archives[0] if archives else ""))
         run: |
           set -euo pipefail
           if [ ! -f pkg.gp4 ]; then
-            EBOOT_FILE=""
-            for candidate in eboot.bin build/eboot.bin pkg/eboot.bin; do
-              [ -f "$candidate" ] && EBOOT_FILE="$candidate" && break
-            done
-            printf '%s\n' \
-              '<?xml version="1.0" encoding="utf-8"?>' \
-              '<psproject fmt="gp4" version="1000">' \
-              '  <volume>' \
-              '    <volume_type>pkg_ps4_app</volume_type>' \
-              '    <volume_id>IV0000-BREW00001_00-DISCORDPS4000000</volume_id>' \
-              '    <package_content_id>IV0000-BREW00001_00-DISCORDPS4000000</package_content_id>' \
-              '    <passcode>00000000000000000000000000000000</passcode>' \
-              '  </volume>' \
-              '  <files>' > pkg.gp4
-            if [ -n "$EBOOT_FILE" ]; then
-              printf '    <file orig_path="%s" targ_path="eboot.bin"/>\n' "$EBOOT_FILE" >> pkg.gp4
-            fi
-            if [ -f sce_sys/param.sfo ]; then
-              printf '    <file orig_path="sce_sys/param.sfo" targ_path="sce_sys/param.sfo"/>\n' >> pkg.gp4
-            fi
-            if [ -f sce_sys/icon0.png ]; then
-              printf '    <file orig_path="sce_sys/icon0.png" targ_path="sce_sys/icon0.png"/>\n' >> pkg.gp4
-            fi
-            printf '  </files>\n</psproject>\n' >> pkg.gp4
+            cat << 'EOF' > pkg.gp4
+          <?xml version="1.0" encoding="utf-8"?>
+          <psproject fmt="gp4" version="1000">
+            <volume>
+              <volume_type>pkg_ps4_app</volume_type>
+              <volume_id>IV0000-BREW00001_00-DISCORDPS4000000</volume_id>
+              <package_content_id>IV0000-BREW00001_00-DISCORDPS4000000</package_content_id>
+              <passcode>00000000000000000000000000000000</passcode>
+            </volume>
+            <files>
+              <file orig_path="eboot.bin" targ_path="eboot.bin"/>
+              <file orig_path="sce_sys/param.sfo" targ_path="sce_sys/param.sfo"/>
+            </files>
+          </psproject>
+          EOF
           fi
           ls -la pkg.gp4
 
