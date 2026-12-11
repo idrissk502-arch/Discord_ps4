@@ -248,6 +248,10 @@ jobs:
               (r'#include\s*<cmath>', '#include <math.h>'),
               (r'#include\s*<algorithm>', ''),
               (r'#include\s*<vector>', ''),
+              (r'\bstd::fprintf\b', 'fprintf'),
+              (r'\bstd::printf\b', 'printf'),
+              (r'\bstd::vsnprintf\b', 'vsnprintf'),
+              (r'\bstd::snprintf\b', 'snprintf'),
           ]
 
           for path in glob.glob('src/**/*', recursive=True):
