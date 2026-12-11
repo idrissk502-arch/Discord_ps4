@@ -34,7 +34,8 @@ APP_SRC := $(wildcard src/*.cpp)
 IMGUI_SRC := $(IMGUI_DIR)/imgui.cpp \
 	$(IMGUI_DIR)/imgui_draw.cpp \
 	$(IMGUI_DIR)/imgui_tables.cpp \
-	$(IMGUI_DIR)/imgui_widgets.cpp
+	$(IMGUI_DIR)/imgui_widgets.cpp \
+	$(IMGUI_DIR)/backends/imgui_impl_sdl2.cpp
 
 OBJS := $(patsubst %.cpp,$(INTDIR)/%.o,$(APP_SRC) $(IMGUI_SRC))
 
@@ -46,7 +47,7 @@ CFLAGS := --target=x86_64-pc-freebsd12-elf -fPIC \
 	-isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include
 
 CXXFLAGS := $(CFLAGS) -std=c++17 -isystem $(TOOLCHAIN)/include/c++/v1 \
-	-I$(TOOLCHAIN)/include/SDL2 -I$(IMGUI_DIR) -Isrc \
+	-I$(TOOLCHAIN)/include/SDL2 -I$(IMGUI_DIR) -I$(IMGUI_DIR)/backends -Isrc \
 	-DIMGUI_DISABLE_FILE_FUNCTIONS
 
 LDFLAGS := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x \
