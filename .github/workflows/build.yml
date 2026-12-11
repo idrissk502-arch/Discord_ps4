@@ -133,7 +133,44 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          make -j"$(nproc)" eboot.bin
+
+          {
+            echo '#pragma once'
+            echo '#include <cstdio>'
+            echo '#ifndef LOG_INFO'
+            echo '#define LOG_INFO(...) do { std::printf("[INFO] " __VA_ARGS__); std::printf("\n"); } while (0)'
+            echo '#endif'
+            echo '#ifndef LOG_WARN'
+            echo '#define LOG_WARN(...) do { std::printf("[WARN] " __VA_ARGS__); std::printf("\n"); } while (0)'
+            echo '#endif'
+            echo '#ifndef LOG_ERROR'
+            echo '#define LOG_ERROR(...) do { std::printf("[ERROR] " __VA_ARGS__); std::printf("\n"); } while (0)'
+            echo '#endif'
+            echo '#ifndef LOG_DEBUG'
+            echo '#define LOG_DEBUG(...) do { std::printf("[DEBUG] " __VA_ARGS__); std::printf("\n"); } while (0)'
+            echo '#endif'
+          } > src/logger.h
+
+          {
+            echo '#pragma once'
+            echo '#include <time.h>'
+            echo '#include <errno.h>'
+            echo '#ifdef __cplusplus'
+            echo 'extern "C" {'
+            echo '#endif'
+            echo '#ifndef nanosleep'
+            echo 'static inline int nanosleep(const struct timespec *req, struct timespec *rem) {'
+            echo '    (void)req;'
+            echo '    (void)rem;'
+            echo '    return 0;'
+            echo '}'
+            echo '#endif'
+            echo '#ifdef __cplusplus'
+            echo '}'
+            echo '#endif'
+          } > src/oo_compat.h
+
+          make -j"$(nproc)" CXXFLAGS_EXTRA="-include src/oo_compat.h" eboot.bin
 
           {
             echo '<?xml version="1.0" encoding="utf-8"?>'
@@ -153,7 +190,7 @@ jobs:
             echo '</psproject>'
           } > pkg.gp4
 
-          make -j"$(nproc)"
+          make -j"$(nproc)" CXXFLAGS_EXTRA="-include src/oo_compat.h"
           ls -la *.pkg
 
       - name: Upload PKG artifact
