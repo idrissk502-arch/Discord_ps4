@@ -1,4 +1,6 @@
 // discord_ps4 - Step 1: SDL2 + Dear ImGui base UI (OpenOrbis PS4 Toolchain)
+#include <time.h>
+extern "C" int nanosleep(const struct timespec*, struct timespec*);
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 
