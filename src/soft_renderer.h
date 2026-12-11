@@ -117,6 +117,15 @@ public:
         m_hashValid = false;
     }
 
+    void DrawRect(int x, int y, int w, int h, int r, int g, int b, int a = 255) {
+        DrawRect(x, y, w, h, SoftColor{
+            static_cast<uint8_t>(std::clamp(r, 0, 255)),
+            static_cast<uint8_t>(std::clamp(g, 0, 255)),
+            static_cast<uint8_t>(std::clamp(b, 0, 255)),
+            static_cast<uint8_t>(std::clamp(a, 0, 255))
+        });
+    }
+
     const std::vector<uint32_t>& Pixels() const {
         return m_fb;
     }
